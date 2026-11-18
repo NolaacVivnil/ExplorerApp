@@ -2,9 +2,19 @@ using UnityEngine;
 using System.Collections.Generic;
 
 [RequireComponent(typeof(LineRenderer))]
-public class ConnectCurve : MonoBehaviour
+public class ConnectWavyPath : MonoBehaviour
 {
     private LineRenderer lineRenderer;
+    private RectTransform rectTransform;
+    private RectTransform referenceRectTransform;
+
+    [Header("UI Reference")]
+    [Tooltip("Leave blank if Canvas is Screen Space - Overlay. Assign the UI camera if Canvas is Screen Space - Camera or World Space.")]
+    public Camera canvasCamera;
+
+    [Header("Filtering Settings")]
+    [Tooltip("Only connect children that are instances of this prefab.")]
+    public GameObject targetPrefab;
 
     [Header("Curve Settings")]
     [Tooltip("How much the lines bulge or bend outward between children.")]
@@ -21,6 +31,12 @@ public class ConnectCurve : MonoBehaviour
     {
         lineRenderer = GetComponent<LineRenderer>();
         lineRenderer.useWorldSpace = true;
+        rectTransform = GetComponent<RectTransform>();
+        GameObject scrollView = GameObject.Find("Canvas/Scroll View");
+        if (scrollView != null)
+        {
+            referenceRectTransform = scrollView.GetComponent<RectTransform>();
+        }
     }
 
     void LateUpdate()
@@ -32,27 +48,72 @@ public class ConnectCurve : MonoBehaviour
             return;
         }
 
-        // 1. Gather all true child centers
+        // 1. Gather all valid child centers matching the prefab & rect bounds
         List<Vector3> points = new List<Vector3>();
         for (int i = 0; i < childCount; i++)
         {
             Transform child = transform.GetChild(i);
+
+            // Check if the child matches the target prefab filter
+            if (targetPrefab != null && !IsValidPrefabChild(child.gameObject))
+            {
+                continue;
+            }
+
             Vector3 trueCenter = GetTrueCenter(child);
             trueCenter.z += 0.1f; // Depth adjustment
             points.Add(trueCenter);
         }
 
-        // 2. Generate smooth Bézier curve points between each pair of children
+        if (points.Count < 2)
+        {
+            lineRenderer.positionCount = 0;
+            return;
+        }
+
+        // 2. Generate smooth Bézier curve points between each pair of valid children
         List<Vector3> curvePoints = GenerateBezierCurvePoints(points, resolution, curveIntensity, alternatingWaves);
 
-        // 3. Feed points into Line Renderer
-        lineRenderer.positionCount = curvePoints.Count;
-        lineRenderer.SetPositions(curvePoints.ToArray());
+        // 3. Filter curve points to ensure they stay inside the rect bounds
+        List<Vector3> filteredCurvePoints = new List<Vector3>();
+        foreach (var pt in curvePoints)
+        {
+            //if (IsWithinRectBounds(pt))
+            {
+                filteredCurvePoints.Add(pt);
+            }
+        }
+
+        // 4. Feed points into Line Renderer
+        lineRenderer.positionCount = filteredCurvePoints.Count;
+        lineRenderer.SetPositions(filteredCurvePoints.ToArray());
+    }
+
+    bool IsValidPrefabChild(GameObject childObj)
+    {
+#if UNITY_EDITOR
+        // In the Unity Editor, verify against the prefab source
+        GameObject sourcePrefab = UnityEditor.PrefabUtility.GetCorrespondingObjectFromSource(childObj);
+        if (sourcePrefab == targetPrefab)
+        {
+            return true;
+        }
+#endif
+        // Runtime fallback: compares name (ignoring "(Clone)")
+        string childName = childObj.name.Replace("(Clone)", "").Trim();
+        string prefabName = targetPrefab.name.Trim();
+        return childName == prefabName;
+    }
+
+    bool IsWithinRectBounds(Vector3 worldPoint)
+    {
+        if (referenceRectTransform == null) return true;
+        Vector3 localPoint = referenceRectTransform.InverseTransformPoint(worldPoint);
+        return referenceRectTransform.rect.Contains(new Vector2(localPoint.x, localPoint.y));
     }
 
     Vector3 GetTrueCenter(Transform child)
     {
-        // UI Elements (RectTransform) with pivot (0.5, 1)
         RectTransform rect = child.GetComponent<RectTransform>();
         if (rect != null)
         {
@@ -60,14 +121,12 @@ public class ConnectCurve : MonoBehaviour
             return rect.TransformPoint(new Vector3(0, -halfHeight, 0));
         }
 
-        // 2D Sprites (SpriteRenderer)
         SpriteRenderer spriteRenderer = child.GetComponent<SpriteRenderer>();
         if (spriteRenderer != null)
         {
             return spriteRenderer.bounds.center;
         }
 
-        // Fallback
         return child.position;
     }
 
@@ -80,23 +139,17 @@ public class ConnectCurve : MonoBehaviour
             Vector3 startPoint = nodes[i];
             Vector3 endPoint = nodes[i + 1];
 
-            // Calculate midpoint
             Vector3 midPoint = (startPoint + endPoint) * 0.5f;
-
-            // Find perpendicular direction to push the curve outward
             Vector3 direction = (endPoint - startPoint).normalized;
-            Vector3 perpendicular = new Vector3(-direction.y, direction.x, 0); // 2D perpendicular normal
+            Vector3 perpendicular = new Vector3(-direction.y, direction.x, 0);
 
-            // If alternating waves is on, flip the curve direction for each step
-            if (alternate && i % 2 == 1)
+            if (alternate && i % 2 == 0)
             {
                 perpendicular = -perpendicular;
             }
 
-            // Control point for Quadratic Bézier curve
             Vector3 controlPoint = midPoint + (perpendicular * intensity);
 
-            // Generate points along this quadratic Bézier curve segment
             for (int j = 0; j < numSegments; j++)
             {
                 float t = j / (float)numSegments;
@@ -105,7 +158,6 @@ public class ConnectCurve : MonoBehaviour
             }
         }
 
-        // Add the very last child point
         result.Add(nodes[nodes.Count - 1]);
         return result;
     }
@@ -116,9 +168,9 @@ public class ConnectCurve : MonoBehaviour
         float tt = t * t;
         float uu = u * u;
 
-        Vector3 p = uu * p0; // (1-t)^2 * P0
-        p += 2f * u * t * p1; // 2(1-t)t * P1
-        p += tt * p2; // t^2 * P2
+        Vector3 p = uu * p0;
+        p += 2f * u * t * p1;
+        p += tt * p2;
 
         return p;
     }

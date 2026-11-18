@@ -57,6 +57,8 @@ public class PlaceData
     public string name;
     public string description;
     public string link;
+    public double lat;
+    public double lon;
     public List<string> categories;
     public int area;
     public string image;
@@ -194,7 +196,7 @@ public class DataManager : MonoBehaviour
     {
         string json = JsonUtility.ToJson(placeDatabase, true);
         File.WriteAllText(savePath, json);
-        Debug.Log("Place game data saved.");
+        // Debug.Log("Place game data saved.");
     }
 
     #region Secure Inventory Methods

@@ -5,6 +5,8 @@
       "name": "Victoria Peak",
       "description": "Visit the best view on the city.",
       "link": "https://maps.app.goo.gl/Cmyh6EJXdjH6qs1z5",
+      "lat": 22.2758835,
+      "lon": 114.14553199999999,
       "categories": [
         "Must-See",
         "Culture"
@@ -31,6 +33,8 @@
       "name": "Repulse Bay Beach",
       "description": "Take a swim and tan on the beach.",
       "link": "https://maps.app.goo.gl/g5YEpLnjX9BogP5U9",
+      "lat": 22.236765899999998,
+      "lon": 114.19632519999999,
       "categories": [
         "Sport"
       ],
@@ -79,6 +83,8 @@
       "name": "The Twins",
       "description": "Hike on the south of Hong Kong island.",
       "link": "https://maps.app.goo.gl/4MfC3iVAS27xtwA4A",
+      "lat": 22.2357806,
+      "lon": 114.2065397,
       "categories": [
         "Sport",
         "Nature"
@@ -128,6 +134,8 @@
       "name": "Dragon's Back",
       "description": "Hike on the south-east of Hong Kong island.",
       "link": "https://maps.app.goo.gl/vsZWxJQvVmUR626G7",
+      "lat": 22.2370238,
+      "lon": 114.243174,
       "categories": [
         "Sport",
         "Nature"
@@ -168,7 +176,7 @@
         },
         "reward": {
           "completed": false,
-          "reward": ""
+          "reward": "stamp:FFFFFF:stamp-2:1"
         }
       }
     },
@@ -177,6 +185,8 @@
       "name": "Jockey Club",
       "description": "Bet on a horse race.",
       "link": "https://maps.app.goo.gl/GwEVjZg4GnXCU52v8",
+      "lat": 22.270939,
+      "lon": 114.181883,
       "categories": [
         "Sport",
         "Culture"
@@ -217,7 +227,7 @@
         },
         "reward": {
           "completed": false,
-          "reward": ""
+          "reward": "stamp:FFFFFF:stamp-1:1"
         }
       }
     },
@@ -226,6 +236,8 @@
       "name": "Causeway Bay",
       "description": "Busy shopping district with many stores and restaurants.",
       "link": "https://maps.app.goo.gl/ccajpvzUaGU3HWRKA",
+      "lat": 22.285978699999998,
+      "lon": 114.19149189999999,
       "categories": [
         "Shopping",
         "Culture"
@@ -275,6 +287,8 @@
       "name": "Central Market",
       "description": "Indoor market with a wide variety of food stalls with diverse cuisines and unique local crafts and souvenirs.",
       "link": "https://maps.app.goo.gl/wjeM93BEQTzYT7NJ8",
+      "lat": 22.2840679,
+      "lon": 114.15548349999999,
       "categories": [
         "Culture",
         "Shopping"
@@ -324,6 +338,8 @@
       "name": "Hong Kong Convention and Exhibition Centre",
       "description": "Visit the seasonal exhibitis and convention. Enjoy the view of Victoria Harbour.",
       "link": "https://maps.app.goo.gl/jFTYdSmUTaei9WzB7",
+      "lat": 22.2833754,
+      "lon": 114.1731385,
       "categories": [
         "Culture"
       ],
@@ -372,6 +388,8 @@
       "name": "Ocean Park",
       "description": "Hong Kong marine-life and animal theme park.",
       "link": "https://maps.app.goo.gl/7MHBXyjMKQfQjhK38",
+      "lat": 22.248082099999998,
+      "lon": 114.1745713,
       "categories": [
         "Culture",
         "Must-See"
@@ -421,6 +439,8 @@
       "name": "Hong Kong Heritage Museum",
       "description": "Learn about the history and culture of Hong Kong.",
       "link": "https://maps.app.goo.gl/KEsrbMfaW7SEVqAp6",
+      "lat": 22.3766464,
+      "lon": 114.1856267,
       "categories": [
         "Culture",
         "Must-See"
@@ -470,6 +490,8 @@
       "name": "Sha Tin Racecourse",
       "description": "Watch horse races and enjoy the scenic views.",
       "link": "https://maps.app.goo.gl/xBm4HTqb5LP9ZbAN8",
+      "lat": 22.399755499999998,
+      "lon": 114.20400509999999,
       "categories": [
         "Sport",
         "Culture"
@@ -519,6 +541,8 @@
       "name": "Pak Shek Kok Waterfront Park",
       "description": "Nice walk area with views of Tolo Harbour",
       "link": "https://maps.app.goo.gl/ppquYsZw3eJQgBSFA",
+      "lat": 22.423106600000004,
+      "lon": 114.214445,
       "categories": [
         "Sport",
         "Nature"
@@ -568,6 +592,8 @@
       "name": "Avenue of Stars",
       "description": "Beautiful view from the promenade with handprints & plaques honoring Hong Kong film stars, plus a Bruce Lee statue.",
       "link": "https://maps.app.goo.gl/NSELxK5V2oR6CNoN7",
+      "lat": 22.293004600000003,
+      "lon": 114.1741517,
       "categories": [
         "Culture",
         "Must-See"
@@ -617,6 +643,8 @@
       "name": "Hong Kong Palace Museum",
       "description": ".",
       "link": "https://maps.app.goo.gl/KJc7kv8XR3epjb7AA",
+      "lat": 22.3017726,
+      "lon": 114.1559898,
       "categories": [
         "Culture",
         "Must-See"
@@ -666,6 +694,8 @@
       "name": "Mong Kok Flower Market",
       "description": "A vibrant market selling fresh flowers and plants.",
       "link": "https://maps.app.goo.gl/FsBEVLMPyVn988Qr8",
+      "lat": 22.325232999999997,
+      "lon": 114.1719183,
       "categories": [
         "Shopping"
       ],
@@ -714,6 +744,8 @@
       "name": "Ladies Market",
       "description": "A bustling market known for its variety of goods and lively atmosphere.",
       "link": "https://maps.app.goo.gl/VcHb76HTnf18BYNi6",
+      "lat": 22.317608999999997,
+      "lon": 114.1709284,
       "categories": [
         "Shopping"
       ],
@@ -762,6 +794,8 @@
       "name": "Nan Lian Garden",
       "description": "A traditional Chinese garden with beautiful landscaping.",
       "link": "https://maps.app.goo.gl/CB1c1V3dsyyGUEXS8",
+      "lat": 22.3396217,
+      "lon": 114.20451829999999,
       "categories": [
         "Culture",
         "Nature"
@@ -803,6 +837,56 @@
         "reward": {
           "completed": false,
           "reward": ""
+        }
+      }
+    },
+    {
+      "id": "jch",
+      "name": "HKUST Jockey Club Hall",
+      "description": "HKUST student housing.",
+      "link": "https://maps.app.goo.gl/T45gtkscxukTTtkh8",
+      "lat": 22.309717799999998,
+      "lon": 114.25834839999999,
+      "categories": [
+        "Must-See"
+      ],
+      "area": 2,
+      "image": "default1.jpg",
+      "locked": false,
+      "tasks": {
+        "arrive": {
+          "completed": false
+        },
+        "photo": {
+          "completed": false,
+          "path": ""
+        },
+        "quiz": {
+          "completed": false,
+          "questions": [
+            {
+              "question": "Question1",
+              "answers": [
+                "Answer1",
+                "Answer2",
+                "Answer3",
+                "Answer4"
+              ]
+            },
+            {
+              "question": "Question2",
+              "answers": [
+                "Answer1",
+                "Answer2",
+                "Answer3",
+                "Answer4"
+              ]
+            }
+          ]
+        },
+        "reward": {
+          "completed": false,
+          "reward": "stamp:023436:stamp:1;stamp:FFFFFF:stamp-1:1;stamp:FFFFFF:stamp-2:1"
         }
       }
     }

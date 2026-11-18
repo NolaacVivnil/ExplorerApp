@@ -60,7 +60,7 @@ public class CategoryNodesPopulator : MonoBehaviour
             bool allCompleted = categoryPlaces.Count > 0 && categoryPlaces.All(p => p.completed);
 
             // Setup button and text colors
-            Image nodeImage = node.GetComponent<Image>();
+            /*Image nodeImage = node.GetComponent<Image>();
             if (nodeImage != null)
             {
                 string hexColor = allCompleted ? "#618B25" : "#FFFCF9";
@@ -77,7 +77,7 @@ public class CategoryNodesPopulator : MonoBehaviour
                 {
                     categoryText.color = newTextColor;
                 }
-            }
+            }*/
 
             // Setup button click hooks
             Button btn = node.GetComponent<Button>();

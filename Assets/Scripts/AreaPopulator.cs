@@ -12,7 +12,7 @@ public class AreaPopulator : MonoBehaviour
     public Transform categoriesContainer;
 
     [Header("Layout Settings")]
-    public float nodeSpacingMultiplier = 0.7f;
+    public float nodeSpacingMultiplier = 1.1f;
 
     void Start()
     {
@@ -27,22 +27,38 @@ public class AreaPopulator : MonoBehaviour
             return;
         }
 
-        List<PlaceData> filteredPlaces = DataManager.Instance.placeDatabase.places
-            .FindAll(p => p.area == DataManager.Instance.selectedArea);
+        List<string> categoriesList;
 
-        HashSet<string> uniqueCategories = new HashSet<string>();
-        foreach (var place in filteredPlaces)
+        if (DataManager.Instance.selectedArea == -1)
         {
-            if (place.categories != null)
+            categoriesList = DataManager.Instance.placeDatabase.places
+                .Where(p => p.categories != null)
+                .SelectMany(p => p.categories)
+                .Distinct()
+                .ToList();
+
+            categoriesList.Add("WHAT'S NEARBY?");
+        }
+        else
+        {
+            List<PlaceData> filteredPlaces = DataManager.Instance.placeDatabase.places
+                .FindAll(p => p.area == DataManager.Instance.selectedArea);
+
+            HashSet<string> uniqueCategories = new HashSet<string>();
+            foreach (var place in filteredPlaces)
             {
-                foreach (var cat in place.categories)
+                if (place.categories != null)
                 {
-                    uniqueCategories.Add(cat);
+                    foreach (var cat in place.categories)
+                    {
+                        uniqueCategories.Add(cat);
+                    }
                 }
             }
+
+            categoriesList = new List<string>(uniqueCategories);
         }
 
-        List<string> categoriesList = new List<string>(uniqueCategories);
         int totalCategories = categoriesList.Count;
 
         if (totalCategories == 0) return;
@@ -59,15 +75,12 @@ public class AreaPopulator : MonoBehaviour
 
         float minCircumference = totalCategories * nodeWidth * nodeSpacingMultiplier;
         float calculatedRadius = minCircumference / (2f * Mathf.PI);
-        //calculatedRadius = Mathf.Max(calculatedRadius, nodeWidth);
-
-        float maxNodeDistance = calculatedRadius; // Track maximum reach from center (0,0)
 
         for (int i = 0; i < totalCategories; i++)
         {
             string category = categoriesList[i];
             
-            float angle = (i * (360f / totalCategories) - 90) * Mathf.Deg2Rad;
+            float angle = (i * (360f / totalCategories) - (DataManager.Instance.selectedArea == -1 ? 30 : 90)) * Mathf.Deg2Rad;
             float x = Mathf.Cos(angle) * calculatedRadius;
             float y = Mathf.Sin(angle) * calculatedRadius;
 
@@ -80,11 +93,22 @@ public class AreaPopulator : MonoBehaviour
             Button btn = catNode.GetComponent<Button>();
             if (btn != null)
             {
+                /*if (category == "WHAT'S NEARBY?")
+                {
+                    catNode.name = "WHAT'S NEARBY?";
+                    btn.onClick.AddListener(() => {
+                        // TODO: Add your custom click hook for WHAT'S NEARBY? here
+                        Debug.Log("WHAT'S NEARBY not implemented yet. TODO!");
+                    });
+                }
+                else
+                {
+                    btn.onClick.AddListener(() => OnCategoryClicked(category));
+                }*/
                 btn.onClick.AddListener(() => OnCategoryClicked(category));
             }
-
             
-            Image catImage = catNode.GetComponent<Image>();
+            /*Image catImage = catNode.GetComponent<Image>();
             if (catImage != null)
             {
                 string hexColor = "#FFFCF9";
@@ -101,8 +125,7 @@ public class AreaPopulator : MonoBehaviour
                 {
                     catText.color = newTextColor;
                 }
-            }
-
+            }*/
         }
     }
 

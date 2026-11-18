@@ -17,6 +17,8 @@ public class MenuButton : MonoBehaviour
     [Header("Active Scene Styling")]
     [SerializeField] private Color activeColor = new Color(0.318f, 0.271f, 0.239f, 1f); // #51453D
 
+    Color targetTextColor = new Color32(255, 252, 249, 255);
+
     void Start()
     {
         SetupButtons();
@@ -40,7 +42,34 @@ public class MenuButton : MonoBehaviour
                 string.IsNullOrEmpty(DataManager.Instance.selectedCategory) && 
                 string.IsNullOrEmpty(DataManager.Instance.selectedPlaceId))
             {
-                buttonImage.color = activeColor;
+                //buttonImage.color = activeColor;
+
+                var tmpText = mapping.button.GetComponentInChildren<TMPro.TextMeshProUGUI>();
+                if (tmpText != null)
+                {
+                    //tmpText.color = targetTextColor;
+                }
+
+                var childImage = mapping.button.transform.GetChild(0).GetComponent<Image>();
+                if (childImage != null)
+                {
+                    childImage.color = activeColor;//targetTextColor;
+                }
+                // Change sprite (-1 to -2 naming convention)
+                if (childImage.sprite != null)
+                {
+                    string currentSpriteName = childImage.sprite.name;
+                    string newSpriteName = currentSpriteName.Replace("-1", "-2");
+                    Sprite alternateSprite = Resources.Load<Sprite>("Icons/" + newSpriteName);
+                    if (alternateSprite != null)
+                    {
+                        childImage.sprite = alternateSprite;
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"Could not find alternate sprite: {newSpriteName}");
+                    }
+                }
             }
 
             // 2. Automatically assign the click listener using the scene stored in the array
