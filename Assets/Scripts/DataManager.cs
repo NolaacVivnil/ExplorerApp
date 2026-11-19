@@ -346,6 +346,9 @@ public class DataManager : MonoBehaviour
                         if (int.TryParse(parts[3], out int stampAmount))
                         {
                             AddStamp(color, path, stampAmount);
+                            if (PopUpManager.Instance != null) {
+                                PopUpManager.Instance.StampPopUp(color, path);
+                            }
                         }
                     }
                     break;
