@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections;
 using System.Threading.Tasks;
 using UnityEngine.EventSystems;
+using System.Linq;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -440,8 +441,37 @@ public class PlaceStartManager : MonoBehaviour
                                     conditionPassed = CheckPhotoTask();
                                     break;
                                 case "quiz":
-                                    conditionPassed = CheckQuizTask();
-                                    break;
+                                {
+                                    List<string> allStrings = currentPlace.tasks.quiz.questions
+                                        .SelectMany(q => q.answers.Prepend(q.question))
+                                        .ToList();
+
+                                    // The quiz is completed asynchronously, after the player submits it.
+                                    // Close this small task prompt before opening the quiz so this class's
+                                    // outside-click handler does not mistake quiz clicks for outside clicks.
+                                    ClosePopup(popupObj);
+
+                                    CheckQuizTask(allStrings, quizPassed =>
+                                    {
+                                        if (!quizPassed)
+                                        {
+                                            Debug.LogWarning("Quiz was not completed. The task remains incomplete.");
+                                            return;
+                                        }
+
+                                        currentCompleted = true;
+                                        onToggleCompleted(currentCompleted);
+                                        UpdateCircleColor(taskObj, currentCompleted);
+
+                                        if (DataManager.Instance != null)
+                                        {
+                                            DataManager.Instance.SaveData();
+                                        }
+                                    });
+
+                                    // Do not continue into the synchronous task-completion code below.
+                                    return;
+                                }
                                 case "reward":
                                     conditionPassed = true;
                                     break;
@@ -851,10 +881,40 @@ public class PlaceStartManager : MonoBehaviour
         return true;
     }
 
-    private bool CheckQuizTask()
+    private void CheckQuizTask(List<string> allStrings, System.Action<bool> onComplete)
     {
         Debug.Log("Checking Quiz Task condition...");
-        return true;
+
+        // QuizPopUpPrefab has exactly two questions with four answers each:
+        // question 1 + 4 answers + question 2 + 4 answers = 10 strings.
+        if (allStrings == null || allStrings.Count != 10)
+        {
+            Debug.LogError(
+                "PlaceStartManager: The quiz popup requires exactly 2 questions with 4 answers each " +
+                "(10 strings total). Found " + (allStrings == null ? 0 : allStrings.Count) + " strings.");
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        if (PopUpManager.Instance == null)
+        {
+            Debug.LogError("PlaceStartManager: PopUpManager.Instance was not found in the scene.");
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        PopUpManager.Instance.OpenQuizPopUp(
+            allStrings[0], // Question 1
+            allStrings[1], // Question 1, correct answer
+            allStrings[2], // Question 1, incorrect answer
+            allStrings[3], // Question 1, incorrect answer
+            allStrings[4], // Question 1, incorrect answer
+            allStrings[5], // Question 2
+            allStrings[6], // Question 2, correct answer
+            allStrings[7], // Question 2, incorrect answer
+            allStrings[8], // Question 2, incorrect answer
+            allStrings[9], // Question 2, incorrect answer
+            onComplete);
     }
 
     private void ShowToast(string message)
