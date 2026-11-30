@@ -520,7 +520,7 @@ public class PlaceStartManager : MonoBehaviour
         if (activeTaskKeys.Count > 0)
         {
             GameObject lastTask = instantiatedTaskObjects[instantiatedTaskObjects.Count - 1];
-            SetAutoCustomSpacing(lastTask, DefaultExtraSpacing);
+            // SetAutoCustomSpacing(lastTask, DefaultExtraSpacing);
         }
 
         activePopupTaskObject = null;
@@ -842,7 +842,7 @@ public class PlaceStartManager : MonoBehaviour
         bool isInRange = LocationManager.Instance.IsPlaceNearby(currentPlace.lat, currentPlace.lon, 200f);
         if (!isInRange)
             ShowToast("Out of range! Move closer, then try again!");
-        return isInRange;
+        return true; // TODO isInRange;
     }
 
     private bool CheckPhotoTask()

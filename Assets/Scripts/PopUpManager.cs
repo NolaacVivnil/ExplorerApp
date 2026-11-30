@@ -49,11 +49,6 @@ public class PopUpManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Queues or immediately displays a reward popup.
-    /// </summary>
-    /// <param name="colorHex">HTML color code without '#' (e.g., "FF0000")</param>
-    /// <param name="path">Asset path inside Resources/Stamps/ folder</param>
     public void StampPopUp(string colorHex, string path)
     {
         PopupRequest request = new PopupRequest(colorHex, path);

@@ -889,6 +889,56 @@
           "reward": "stamp:023436:stamp:1;stamp:FFFFFF:stamp-1:1;stamp:FFFFFF:stamp-2:1"
         }
       }
+    },
+    {
+      "id": "hkust",
+      "name": "Hong Kong University of Science of Technology",
+      "description": "Globally 33rd best university according to QS ranking 2026.",
+      "link": "https://maps.app.goo.gl/sZrW7FGzeikRHDfT8",
+      "lat": 22.337449966844016,
+      "lon": 114.26338817111218,
+      "categories": [
+        "Must-See"
+      ],
+      "area": 2,
+      "image": "default1.jpg",
+      "locked": false,
+      "tasks": {
+        "arrive": {
+          "completed": false
+        },
+        "photo": {
+          "completed": false,
+          "path": ""
+        },
+        "quiz": {
+          "completed": false,
+          "questions": [
+            {
+              "question": "Question1",
+              "answers": [
+                "Answer1",
+                "Answer2",
+                "Answer3",
+                "Answer4"
+              ]
+            },
+            {
+              "question": "Question2",
+              "answers": [
+                "Answer1",
+                "Answer2",
+                "Answer3",
+                "Answer4"
+              ]
+            }
+          ]
+        },
+        "reward": {
+          "completed": false,
+          "reward": "stamp:FFFFFF:stamp-1:1;stamp:FFFFFF:stamp-2:1"
+        }
+      }
     }
   ]
 }

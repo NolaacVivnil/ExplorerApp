@@ -151,8 +151,8 @@ GameObject:
   - component: {fileID: 895769989398529292}
   - component: {fileID: 1461581391027286033}
   - component: {fileID: 1195443521226744342}
-  - component: {fileID: 3924742621718943996}
   - component: {fileID: 9038623512855474095}
+  - component: {fileID: 8710321933674356734}
   m_Layer: 5
   m_Name: CategoryNodePrefab
   m_TagString: Untagged
@@ -201,14 +201,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.6117647, g: 0.10980392, b: 0.18431373, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 70b4bc90f77d681449c5c90dc97e6d2e, type: 3}
+  m_Sprite: {fileID: 21300000, guid: f949b09cc1c271a4c826349d7a25a782, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -298,18 +298,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.AspectRatioFitter
   m_AspectMode: 2
   m_AspectRatio: 1
---- !u!114 &3924742621718943996
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4557074245469509743}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f5944fe75eeb8e94ba16ad1a7117b285, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NonTransparentClick
 --- !u!114 &9038623512855474095
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -322,3 +310,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3f9d61c0d2a36aa4ab8621f46ee4550e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CategoryImageAutosetter
+--- !u!114 &8710321933674356734
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4557074245469509743}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: adb30198aa32dd140b5750692dd48104, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Nobi.UiRoundedCorners::Nobi.UiRoundedCorners.ImageWithRoundedCorners
+  radius: 150
+  image: {fileID: 906614163805099891}
