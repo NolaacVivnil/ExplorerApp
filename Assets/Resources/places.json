@@ -12,7 +12,7 @@
         "Culture"
       ],
       "area": 1,
-      "image": "default1.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -39,7 +39,7 @@
         "Sport"
       ],
       "area": 1,
-      "image": "default2.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -90,7 +90,7 @@
         "Nature"
       ],
       "area": 1,
-      "image": "default1.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -141,7 +141,7 @@
         "Nature"
       ],
       "area": 1,
-      "image": "default3.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -192,7 +192,7 @@
         "Culture"
       ],
       "area": 1,
-      "image": "default3.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -243,7 +243,7 @@
         "Culture"
       ],
       "area": 1,
-      "image": "default3.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -294,7 +294,7 @@
         "Shopping"
       ],
       "area": 1,
-      "image": "default1.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -344,7 +344,7 @@
         "Culture"
       ],
       "area": 1,
-      "image": "default2.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -395,7 +395,7 @@
         "Must-See"
       ],
       "area": 1,
-      "image": "default1.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -446,7 +446,7 @@
         "Must-See"
       ],
       "area": 2,
-      "image": "default3.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -497,7 +497,7 @@
         "Culture"
       ],
       "area": 2,
-      "image": "default3.jpg",
+      "image": "sha-tin-racecourse.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -548,7 +548,7 @@
         "Nature"
       ],
       "area": 2,
-      "image": "default2.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -599,7 +599,7 @@
         "Must-See"
       ],
       "area": 3,
-      "image": "default1.jpg",
+      "image": "avenue-of-stars.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -650,7 +650,7 @@
         "Must-See"
       ],
       "area": 3,
-      "image": "default1.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -700,7 +700,7 @@
         "Shopping"
       ],
       "area": 3,
-      "image": "default1.jpg",
+      "image": "mk-flower-market.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -750,7 +750,7 @@
         "Shopping"
       ],
       "area": 3,
-      "image": "default3.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -801,7 +801,7 @@
         "Nature"
       ],
       "area": 3,
-      "image": "default2.jpg",
+      "image": "nan-lian-garden.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -851,7 +851,7 @@
         "Must-See"
       ],
       "area": 2,
-      "image": "default1.jpg",
+      "image": "placeholder.png",
       "locked": false,
       "tasks": {
         "arrive": {
@@ -901,7 +901,7 @@
         "Must-See"
       ],
       "area": 2,
-      "image": "default1.jpg",
+      "image": "red-bird-hkust.png",
       "locked": false,
       "tasks": {
         "arrive": {

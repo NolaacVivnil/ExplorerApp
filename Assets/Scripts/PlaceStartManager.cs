@@ -438,17 +438,33 @@ public class PlaceStartManager : MonoBehaviour
                                     conditionPassed = CheckArriveTask();
                                     break;
                                 case "photo":
-                                    conditionPassed = CheckPhotoTask();
-                                    break;
+                                {
+                                    ClosePopup(popupObj);
+                                    CheckPhotoTask(currentPlace.id, photoTaken =>
+                                    {
+                                        if (!photoTaken)
+                                        {
+                                            Debug.LogWarning("Photo was not completed. The task remains incomplete.");
+                                            return;
+                                        }
+
+                                        currentCompleted = true;
+                                        onToggleCompleted(currentCompleted);
+                                        UpdateCircleColor(taskObj, currentCompleted);
+
+                                        if (DataManager.Instance != null)
+                                        {
+                                            DataManager.Instance.SaveData();
+                                        }
+                                    });
+                                    return;
+                                }                                    
                                 case "quiz":
                                 {
                                     List<string> allStrings = currentPlace.tasks.quiz.questions
                                         .SelectMany(q => q.answers.Prepend(q.question))
                                         .ToList();
 
-                                    // The quiz is completed asynchronously, after the player submits it.
-                                    // Close this small task prompt before opening the quiz so this class's
-                                    // outside-click handler does not mistake quiz clicks for outside clicks.
                                     ClosePopup(popupObj);
 
                                     CheckQuizTask(allStrings, quizPassed =>
@@ -468,8 +484,6 @@ public class PlaceStartManager : MonoBehaviour
                                             DataManager.Instance.SaveData();
                                         }
                                     });
-
-                                    // Do not continue into the synchronous task-completion code below.
                                     return;
                                 }
                                 case "reward":
@@ -875,18 +889,24 @@ public class PlaceStartManager : MonoBehaviour
         return true; // TODO isInRange;
     }
 
-    private bool CheckPhotoTask()
+    private void CheckPhotoTask(string placeName, System.Action<bool> onComplete)
     {
         Debug.Log("Checking Photo Task condition...");
-        return true;
+
+        if (PopUpManager.Instance == null)
+        {
+            Debug.LogError("PlaceStartManager: PopUpManager.Instance was not found in the scene.");
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        PopUpManager.Instance.OpenPhotoPopUp(placeName, onComplete);
     }
 
     private void CheckQuizTask(List<string> allStrings, System.Action<bool> onComplete)
     {
         Debug.Log("Checking Quiz Task condition...");
 
-        // QuizPopUpPrefab has exactly two questions with four answers each:
-        // question 1 + 4 answers + question 2 + 4 answers = 10 strings.
         if (allStrings == null || allStrings.Count != 10)
         {
             Debug.LogError(
