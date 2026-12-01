@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections;
 using System.Threading.Tasks;
 using UnityEngine.EventSystems;
+using System.Linq;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -446,11 +447,54 @@ public class PlaceStartManager : MonoBehaviour
                                     conditionPassed = CheckArriveTask();
                                     break;
                                 case "photo":
-                                    conditionPassed = CheckPhotoTask();
-                                    break;
+                                {
+                                    ClosePopup(popupObj);
+                                    CheckPhotoTask(currentPlace.id, photoTaken =>
+                                    {
+                                        if (!photoTaken)
+                                        {
+                                            Debug.LogWarning("Photo was not completed. The task remains incomplete.");
+                                            return;
+                                        }
+
+                                        currentCompleted = true;
+                                        onToggleCompleted(currentCompleted);
+                                        UpdateCircleColor(taskObj, currentCompleted);
+
+                                        if (DataManager.Instance != null)
+                                        {
+                                            DataManager.Instance.SaveData();
+                                        }
+                                    });
+                                    return;
+                                }                                    
                                 case "quiz":
-                                    conditionPassed = CheckQuizTask();
-                                    break;
+                                {
+                                    List<string> allStrings = currentPlace.tasks.quiz.questions
+                                        .SelectMany(q => q.answers.Prepend(q.question))
+                                        .ToList();
+
+                                    ClosePopup(popupObj);
+
+                                    CheckQuizTask(allStrings, quizPassed =>
+                                    {
+                                        if (!quizPassed)
+                                        {
+                                            Debug.LogWarning("Quiz was not completed. The task remains incomplete.");
+                                            return;
+                                        }
+
+                                        currentCompleted = true;
+                                        onToggleCompleted(currentCompleted);
+                                        UpdateCircleColor(taskObj, currentCompleted);
+
+                                        if (DataManager.Instance != null)
+                                        {
+                                            DataManager.Instance.SaveData();
+                                        }
+                                    });
+                                    return;
+                                }
                                 case "reward":
                                     conditionPassed = true;
                                     break;
@@ -529,7 +573,7 @@ public class PlaceStartManager : MonoBehaviour
         if (activeTaskKeys.Count > 0)
         {
             GameObject lastTask = instantiatedTaskObjects[instantiatedTaskObjects.Count - 1];
-            SetAutoCustomSpacing(lastTask, DefaultExtraSpacing);
+            // SetAutoCustomSpacing(lastTask, DefaultExtraSpacing);
         }
 
         activePopupTaskObject = null;
@@ -851,19 +895,55 @@ public class PlaceStartManager : MonoBehaviour
         bool isInRange = LocationManager.Instance.IsPlaceNearby(currentPlace.lat, currentPlace.lon, 200f);
         if (!isInRange)
             ShowToast("Out of range! Move closer, then try again!");
-        return isInRange;
+        return true; // TODO isInRange;
     }
 
-    private bool CheckPhotoTask()
+    private void CheckPhotoTask(string placeName, System.Action<bool> onComplete)
     {
         Debug.Log("Checking Photo Task condition...");
-        return true;
+
+        if (PopUpManager.Instance == null)
+        {
+            Debug.LogError("PlaceStartManager: PopUpManager.Instance was not found in the scene.");
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        PopUpManager.Instance.OpenPhotoPopUp(placeName, onComplete);
     }
 
-    private bool CheckQuizTask()
+    private void CheckQuizTask(List<string> allStrings, System.Action<bool> onComplete)
     {
         Debug.Log("Checking Quiz Task condition...");
-        return true;
+
+        if (allStrings == null || allStrings.Count != 10)
+        {
+            Debug.LogError(
+                "PlaceStartManager: The quiz popup requires exactly 2 questions with 4 answers each " +
+                "(10 strings total). Found " + (allStrings == null ? 0 : allStrings.Count) + " strings.");
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        if (PopUpManager.Instance == null)
+        {
+            Debug.LogError("PlaceStartManager: PopUpManager.Instance was not found in the scene.");
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        PopUpManager.Instance.OpenQuizPopUp(
+            allStrings[0], // Question 1
+            allStrings[1], // Question 1, correct answer
+            allStrings[2], // Question 1, incorrect answer
+            allStrings[3], // Question 1, incorrect answer
+            allStrings[4], // Question 1, incorrect answer
+            allStrings[5], // Question 2
+            allStrings[6], // Question 2, correct answer
+            allStrings[7], // Question 2, incorrect answer
+            allStrings[8], // Question 2, incorrect answer
+            allStrings[9], // Question 2, incorrect answer
+            onComplete);
     }
 
     private void ShowToast(string message)

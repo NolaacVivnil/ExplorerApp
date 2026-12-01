@@ -12,28 +12,17 @@ public class PlaceCardPopulator : MonoBehaviour
     public Transform scrollContent;        // The Content rect transform inside Scroll View
     public GameObject placeCardPrefab;     // Your PlaceCardPrefab
     public TMP_Text headerTitleText;       // Optional: To display the category name
-    public GameObject categoryIcon;
+    public GameObject categoryImage;
 
-    private struct CategoryInfo
-    {
-        public string spriteName;
-        public Color mainColor;
-
-        public CategoryInfo(string name, string hexColor)
-        {
-            spriteName = name;
-            ColorUtility.TryParseHtmlString(hexColor, out mainColor);
-        }
-    }
     // Mapping dictionary with sprite names and mapped background colors
-    private static readonly Dictionary<string, CategoryInfo> CategoryMapping = new Dictionary<string, CategoryInfo>()
+    private static readonly Dictionary<string, string> CategoryMapping = new Dictionary<string, string>()
     {
-        { "Must-See", new CategoryInfo("icon-mustsee", "#F26419") },
-        { "Culture", new CategoryInfo("icon-culture", "#2B3A67") },
-        { "Nature", new CategoryInfo("icon-nature", "#618B25") },
-        { "Shopping", new CategoryInfo("icon-shopping", "#023436") },
-        { "Sport", new CategoryInfo("icon-sport", "#011627") },
-        { "WHAT'S NEARBY?", new CategoryInfo("icon-navigate", "#9C1C2F") }
+        { "Must-See", "cat-mustsee" },
+        { "Culture", "cat-culture" },
+        { "Nature", "cat-nature" },
+        { "Shopping", "cat-shopping" },
+        { "Sport", "cat-sport" },
+        { "WHAT'S NEARBY?", "cat-nearby" }
     };
 
     void Start()
@@ -57,47 +46,38 @@ public class PlaceCardPopulator : MonoBehaviour
             headerTitleText.text = targetCategory;
         }
 
-
-        if (categoryIcon != null)
+        if (categoryImage != null)
         {
-            Image categoryIconImage = categoryIcon.GetComponent<Image>();
+            Image categoryImageImage = categoryImage.GetComponent<Image>();
 
-            if (CategoryMapping.TryGetValue(targetCategory, out CategoryInfo info))
+            if (CategoryMapping.TryGetValue(targetCategory, out string spriteName))
             {
-                if (categoryIconImage != null)
+                if (categoryImageImage != null)
                 {
-                    categoryIconImage.color = info.mainColor;
-                }
-
-                Image categoryIconIconImage = null;
-                foreach (Transform child in categoryIcon.transform) 
-                {
-                    Image img = child.GetComponent<Image>();
-                    if (img != null) 
-                    {
-                        categoryIconIconImage = img;
-                        break;
-                    }
-                }
-
-                if (categoryIconIconImage != null)
-                {
-                    string resourcePath = "Icons/" + info.spriteName;
+                    string resourcePath = "Categories/" + spriteName;
                     Sprite iconSprite = Resources.Load<Sprite>(resourcePath);
                     if (iconSprite != null)
                     {
-                        categoryIconIconImage.sprite = iconSprite;
+                        categoryImageImage.sprite = iconSprite;
                     }
                     else
                     {
-                        Debug.LogWarning($"Sprite '{info.spriteName}' could not be found in 'Resources/Icons/'.");
+                        Debug.LogWarning($"Sprite '{spriteName}' could not be found in 'Resources/Categories/'.");
                     }
+                }
+                else
+                {
+                    Debug.Log("No categoryImageImage");
                 }
             }
             else
             {
                 Debug.LogWarning($"Category '{targetCategory}' not found in CategoryMapping.");
             }
+        }
+        else
+        {
+            Debug.Log("No categoryImage");
         }
 
         List<PlaceData> filteredPlaces = new List<PlaceData>();
