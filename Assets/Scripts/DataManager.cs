@@ -122,6 +122,8 @@ public class InventoryData
 {
     public int gold;
     public int gems;
+    // Id of a chest that was bought in the shop but not opened yet (empty = none)
+    public string pendingChest = "";
     public List<StampItem> stamps = new List<StampItem>();
 }
 
@@ -139,6 +141,10 @@ public class DataManager : MonoBehaviour
     // Simple encryption key & salt configuration for offline storage security
     private readonly byte[] encryptionKey = Encoding.UTF8.GetBytes("A3f9#K2p$9vL1zQ8"); // Must be 16, 24, or 32 bytes (16 bytes here)
     private readonly byte[] encryptionIV = Encoding.UTF8.GetBytes("8ZqL1vP9#k2F3a6%");  // Must be 16 bytes
+
+    [Header("Testing")]
+    [Tooltip("Editor only: marks arrive/photo/quiz of every place as completed on load, so only 'reward' is left to click. Turn OFF when done testing.")]
+    public bool debugCompleteAllButReward = true;
 
     [Header("Current State")]
     public string lastScene = "Home";
@@ -190,6 +196,26 @@ public class DataManager : MonoBehaviour
                 placeDatabase = new PlaceDatabase { places = new List<PlaceData>() };
             }
         }
+
+#if UNITY_EDITOR
+        if (debugCompleteAllButReward) CompleteAllButRewardForTesting();
+#endif
+    }
+
+    // TEMP (testing only): lets you click straight on the reward step to see the stamp pop-up animation.
+    private void CompleteAllButRewardForTesting()
+    {
+        if (placeDatabase == null || placeDatabase.places == null) return;
+
+        foreach (PlaceData place in placeDatabase.places)
+        {
+            if (place.tasks == null) continue;
+            if (place.tasks.arrive != null) place.tasks.arrive.completed = true;
+            if (place.tasks.photo != null) place.tasks.photo.completed = true;
+            if (place.tasks.quiz != null) place.tasks.quiz.completed = true;
+            if (place.tasks.reward != null) place.tasks.reward.completed = false;
+        }
+        Debug.LogWarning("DataManager: debugCompleteAllButReward is ON - all tasks except 'reward' are marked as completed (Editor only).");
     }
 
     public void SaveData()

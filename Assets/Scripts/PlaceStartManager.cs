@@ -74,6 +74,7 @@ public class PlaceStartManager : MonoBehaviour
             // Check if the click/touch was outside the popup UI
             if (!IsPointerOverGameObjectUI(currentActivePopup))
             {
+                Debug.Log("PlaceStartManager: press outside the task popup -> closing it.");
                 CloseActivePopup();
             }
         }
@@ -81,40 +82,48 @@ public class PlaceStartManager : MonoBehaviour
 
     private bool IsPointerOverGameObjectUI(GameObject targetObj)
     {
-        PointerEventData eventDataCurrentPosition = new PointerEventData(EventSystem.current);
-        Vector2 pointerPos = Vector2.zero;
+        // Collect every pointer position that could belong to this press.
+        // (In the Device Simulator the press arrives as a touch, but the mouse position can be stale/different,
+        //  so we must not rely on the mouse alone - otherwise a press ON the popup counts as "outside".)
+        List<Vector2> pointerPositions = new List<Vector2>();
 
 #if ENABLE_INPUT_SYSTEM
+        if (Pointer.current != null)
+        {
+            pointerPositions.Add(Pointer.current.position.ReadValue()); // last used pointer (mouse OR touch)
+        }
         if (Mouse.current != null)
         {
-            pointerPos = Mouse.current.position.ReadValue();
+            pointerPositions.Add(Mouse.current.position.ReadValue());
         }
-        else if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed)
+        if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed)
         {
-            pointerPos = Touchscreen.current.primaryTouch.position.ReadValue();
+            pointerPositions.Add(Touchscreen.current.primaryTouch.position.ReadValue());
         }
 #else
         if (Input.touchCount > 0)
         {
-            pointerPos = Input.GetTouch(0).position;
+            pointerPositions.Add(Input.GetTouch(0).position);
         }
-        else
-        {
-            pointerPos = Input.mousePosition;
-        }
+        pointerPositions.Add(Input.mousePosition);
 #endif
 
-        eventDataCurrentPosition.position = pointerPos;
-
         List<RaycastResult> results = new List<RaycastResult>();
-        EventSystem.current.RaycastAll(eventDataCurrentPosition, results);
-
-        foreach (RaycastResult result in results)
+        foreach (Vector2 pointerPos in pointerPositions)
         {
-            // Check if the hit object is part of the target popup object hierarchy
-            if (result.gameObject == targetObj || result.gameObject.transform.IsChildOf(targetObj.transform))
+            PointerEventData eventDataCurrentPosition = new PointerEventData(EventSystem.current);
+            eventDataCurrentPosition.position = pointerPos;
+
+            results.Clear();
+            EventSystem.current.RaycastAll(eventDataCurrentPosition, results);
+
+            foreach (RaycastResult result in results)
             {
-                return true;
+                // Check if the hit object is part of the target popup object hierarchy
+                if (result.gameObject == targetObj || result.gameObject.transform.IsChildOf(targetObj.transform))
+                {
+                    return true;
+                }
             }
         }
         return false;
