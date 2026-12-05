@@ -19,7 +19,7 @@ public class PlaceStartManager : MonoBehaviour
         { "arrive", "Physically arrive!" },
         { "photo", "Take a photo!" },
         { "quiz", "Take a quiz!" },
-        { "reward", "Reward!" }
+        { "reward", "Complete this route and claim rewards" }
     };
 
     private readonly Dictionary<string, string> taskIconMapping = new Dictionary<string, string>()
@@ -395,6 +395,23 @@ public class PlaceStartManager : MonoBehaviour
                     if (popupText != null)
                     {
                         popupText.text = taskTextMapping[taskKey];
+
+                        // The reward text is long: let it shrink to fit the button instead of overflowing
+                        if (taskKey == "reward")
+                        {
+                            // The title box of the prefab fills the whole bubble, so the 2nd line ran under the green
+                            // "(click to complete)" button. Limit it to the free area above that button.
+                            RectTransform titleRect = popupText.rectTransform;
+                            titleRect.anchorMin = new Vector2(0f, 1f);
+                            titleRect.anchorMax = new Vector2(1f, 1f);
+                            titleRect.pivot = new Vector2(0.5f, 1f);
+                            titleRect.sizeDelta = new Vector2(-70f, 105f);
+                            titleRect.anchoredPosition = new Vector2(0f, -12f);
+
+                            popupText.fontSizeMax = popupText.fontSize;
+                            popupText.fontSizeMin = 18f;
+                            popupText.enableAutoSizing = true;
+                        }
                     }
 
                     // Get popup button
@@ -515,7 +532,8 @@ public class PlaceStartManager : MonoBehaviour
                             {
                                 if (DataManager.Instance != null && currentPlace.tasks.reward != null)
                                 {
-                                    DataManager.Instance.ClaimReward(currentPlace.tasks.reward.reward);
+                                    // XP now; the reward itself is paid out when the player opens the chest on the quest screen
+                                    FinishQuest();
                                 }
                             }
 
@@ -539,6 +557,48 @@ public class PlaceStartManager : MonoBehaviour
                 }
             });
         }
+    }
+
+    // After the last stamp the player goes back to the place list. Set to false to stay on this page instead.
+    private const bool GoBackAfterQuestComplete = true;
+
+    // TEMPORARY (to look at the full stamp pictures): EVERY quest pays out exactly these two stamps,
+    // whatever places.json (or the saved copy of it) says. Set to "" to use the real rewards again.
+    private const string TestRewardOverride = "stamp:FFFFFF:stamp-1:1;stamp:FFFFFF:stamp-2:1";
+
+    /// <summary>
+    /// Called when the player completes the last task: the player gets the XP (and maybe a level-up) and the
+    /// "Quest accomplished" screen opens. The reward itself is paid out when the chest on that screen opens.
+    /// </summary>
+    private void FinishQuest()
+    {
+        DataManager data = DataManager.Instance;
+        int xp = currentPlace.tasks.reward.xp > 0 ? currentPlace.tasks.reward.xp : LevelSystem.DefaultQuestXp;
+        string rewardString = currentPlace.tasks.reward.reward;
+        if (!string.IsNullOrEmpty(TestRewardOverride)) rewardString = TestRewardOverride;
+
+        // Remember the state BEFORE, so the screen can animate the bar from there
+        int levelBefore = data.inventory.level;
+        int xpBefore = data.inventory.xp;
+        XpResult result = data.AddXp(xp);
+
+        Canvas canvas = contentContainer != null ? contentContainer.GetComponentInParent<Canvas>() : null;
+        if (canvas == null)
+        {
+            // No screen possible: pay out the reward directly, so nothing gets lost
+            data.ClaimReward(rewardString);
+            return;
+        }
+
+        TMP_FontAsset font = nameText != null ? nameText.font : null;
+        string placeName = currentPlace != null ? currentPlace.name : "";
+
+        QuestCompleteScreen.Show(canvas.rootCanvas.transform, font, placeName, levelBefore, xpBefore, xp, result,
+            () => data.ClaimReward(rewardString),   // chest opens -> reward (and the stamp popups)
+            () =>                                   // everything seen -> back to the place list
+            {
+                if (GoBackAfterQuestComplete && DataManager.Instance != null) DataManager.Instance.GoBack();
+            });
     }
 
     private void CloseActivePopup()

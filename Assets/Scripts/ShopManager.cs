@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -67,7 +67,8 @@ public class ShopManager : MonoBehaviour
     private const float LightFlashAlpha = 1f;     // brightness of the light right when the chest opens
 
     // Extra light animation while the stamp swells (on top of the chest light). OFF = only the chest light, as before.
-    private const bool ShowStampRevealLight = false;    private const float LightRestAlpha = 0.85f;   // brightness while the stamp rises
+    private const bool ShowStampRevealLight = false;
+    private const float LightRestAlpha = 0.85f;   // brightness while the stamp rises
     private static readonly Vector2 LightSize = new Vector2(1700f, 1700f); // size of the light: square = round
 
     // Light colour per chest type
@@ -147,25 +148,17 @@ public class ShopManager : MonoBehaviour
 
     private static List<ShopChest> DefaultChests()
     {
-        var tinted = new List<ShopStamp>
-        {
-            new ShopStamp("9C1C2F", "stamp"),
-            new ShopStamp("618B25", "stamp"),
-            new ShopStamp("023436", "stamp"),
-            new ShopStamp("048BA8", "stamp"),
-        };
-
-        var better = new List<ShopStamp>(tinted)
-        {
-            new ShopStamp("FFFFFF", "stamp-2"),
-        };
-
-        var best = new List<ShopStamp>
+        // TEMPORARY (to look at the full pictures): all chests only drop the finished stamp pictures.
+        // The plain tinted frame ("stamp", in 4 colours) is left out for now. To bring it back:
+        //   new ShopStamp("9C1C2F", "stamp"), new ShopStamp("618B25", "stamp"), new ShopStamp("023436", "stamp"), new ShopStamp("048BA8", "stamp")
+        var fullPictures = new List<ShopStamp>
         {
             new ShopStamp("FFFFFF", "stamp-1"),
             new ShopStamp("FFFFFF", "stamp-2"),
         };
-
+        var tinted = fullPictures;
+        var better = fullPictures;
+        var best = fullPictures;
         return new List<ShopChest>
         {
             new ShopChest { id = "wood",   displayName = "Wooden Chest", price = 100, imageName = "chest-wood",   possibleStamps = tinted },
@@ -971,6 +964,7 @@ public class ShopManager : MonoBehaviour
             r.localScale = Vector3.one * Mathf.LerpUnclamped(0.6f, 1f, UiTween.EaseOutBack(t));
             SetAlpha(nameText, TextColor.a * Mathf.Clamp01(t * 4f));
         }, nameText));
+        if (nameText == null) yield break;
         r.localScale = Vector3.one;
     }
 

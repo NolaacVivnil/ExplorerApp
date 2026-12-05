@@ -39,6 +39,8 @@ public class RewardTask
 {
     public bool completed;
     public string reward;
+    // XP the player gets for finishing this quest. Optional in places.json; 0 / missing = LevelSystem.DefaultQuestXp.
+    public int xp;
 }
 
 [Serializable]
@@ -123,6 +125,10 @@ public class InventoryData
     // Start values for a brand-new inventory (an existing inventory.dat keeps its own numbers)
     public int gold = 1630;
     public int gems = 56;
+    // Player level: "level" starts at 1, "xp" is the XP collected INSIDE the current level (0 .. XpForNextLevel - 1).
+    // Saved together with the rest. An old inventory.dat without these fields gets the defaults below.
+    public int level = 1;
+    public int xp = 0;
     // Id of a chest that was bought in the shop but not opened yet (empty = none)
     public string pendingChest = "";
     public List<StampItem> stamps = new List<StampItem>();
@@ -353,6 +359,38 @@ public class DataManager : MonoBehaviour
             return true;
         }
         return false;
+    }
+
+    // Helper: Player level
+    /// <summary>
+    /// Adds XP. If a level is full, the player moves up (also several levels at once), gets gold + gems for
+    /// every new level and the left-over XP counts for the next level. Saves once at the end.
+    /// </summary>
+    public XpResult AddXp(int amount)
+    {
+        XpResult result = new XpResult();
+        if (amount <= 0) return result;
+
+        inventory.level = Mathf.Max(1, inventory.level);
+        inventory.xp += amount;
+
+        while (inventory.xp >= LevelSystem.XpForNextLevel(inventory.level))
+        {
+            inventory.xp -= LevelSystem.XpForNextLevel(inventory.level);
+            inventory.level++;
+
+            int gold = LevelSystem.GoldReward(inventory.level);
+            int gems = LevelSystem.GemReward(inventory.level);
+            inventory.gold += gold;
+            inventory.gems += gems;
+
+            result.levelsGained++;
+            result.gold += gold;
+            result.gems += gems;
+        }
+
+        SaveInventory();
+        return result;
     }
 
     // Helper: Manage Stamps

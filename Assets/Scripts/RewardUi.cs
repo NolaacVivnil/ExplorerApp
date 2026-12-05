@@ -125,6 +125,89 @@ public static class UiSprites
         return chevron;
     }
 
+    private static Sprite disc;
+    private static Sprite ring;
+
+    /// <summary>White filled circle with a soft 1px edge.</summary>
+    public static Sprite Disc()
+    {
+        if (disc == null) disc = CircleSprite(0f);
+        return disc;
+    }
+
+    /// <summary>White thin circle line (no fill). Size it to the outer diameter you want.</summary>
+    public static Sprite Ring()
+    {
+        // stroke = 3 % of the diameter: about 10 px on a 330 px ring
+        if (ring == null) ring = CircleSprite(0.03f);
+        return ring;
+    }
+
+    // strokeFraction 0 = filled disc, otherwise a ring with this stroke width (as a fraction of the diameter)
+    private static Sprite CircleSprite(float strokeFraction)
+    {
+        const int size = 256;
+        float outer = size * 0.5f - 1f;
+        float stroke = strokeFraction * size;
+
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        Color32[] pixels = new Color32[size * size];
+        float half = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half));
+                float alpha = Mathf.Clamp01(outer - d + 0.5f); // soft outer edge
+                if (stroke > 0f) alpha = Mathf.Min(alpha, Mathf.Clamp01(d - (outer - stroke) + 0.5f)); // cut out the inside
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    private static Sprite check;
+
+    /// <summary>White check mark (✓) with rounded ends.</summary>
+    public static Sprite Check()
+    {
+        if (check != null) return check;
+
+        const int size = 128;
+        const float half = 8f; // half of the stroke thickness
+        // y grows upwards in a texture: left end, the low corner, right end
+        Vector2 left = new Vector2(28f, 66f);
+        Vector2 corner = new Vector2(54f, 38f);
+        Vector2 right = new Vector2(102f, 94f);
+
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        Color32[] pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+                float d = Mathf.Min(DistanceToSegment(p, left, corner), DistanceToSegment(p, corner, right));
+                byte alpha = (byte)(Mathf.Clamp01(half - d + 0.5f) * 255f);
+                pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+
+        check = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        return check;
+    }
+
     private static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
     {
         Vector2 ab = b - a;

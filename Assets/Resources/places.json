@@ -886,7 +886,7 @@
         },
         "reward": {
           "completed": false,
-          "reward": "stamp:023436:stamp:1;stamp:FFFFFF:stamp-1:1;stamp:FFFFFF:stamp-2:1"
+          "reward": "stamp:FFFFFF:stamp-1:1;stamp:FFFFFF:stamp-2:1"
         }
       }
     },

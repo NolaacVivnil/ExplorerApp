@@ -76,6 +76,9 @@ public class PopUpManager : MonoBehaviour
 
     private Queue<PopupRequest> popupQueue = new Queue<PopupRequest>();
     private bool isShowingPopup = false;
+
+    /// <summary>True while a popup is open or more popups are waiting in the queue.</summary>
+    public bool IsBusy { get { return isShowingPopup || popupQueue.Count > 0; } }
     private GameObject activeQuizPopUp;
 
     private const int PhotoWidth = 1080;
@@ -335,6 +338,11 @@ public class PopUpManager : MonoBehaviour
         RectTransform stampRect = content.GetComponent<RectTransform>();
         float screenHeight = popRect.rect.height;
 
+        // While the stamp is still appearing a tap must not close the popup (the popup itself is a button).
+        // Otherwise a player who keeps tapping (e.g. on the chest before) skips the whole reveal. ShowRewardButtons turns it on again.
+        Button popUpButton = popUp.GetComponent<Button>();
+        if (popUpButton != null) popUpButton.interactable = false;
+
         // 1. Stamp at the same place as on the shop page
         stampRect.anchoredPosition = new Vector2(0f, RewardLayout.StampCenterY(screenHeight) - screenHeight * 0.5f);
 
@@ -469,6 +477,7 @@ public class PopUpManager : MonoBehaviour
             r.localScale = Vector3.one * Mathf.LerpUnclamped(0.6f, 1f, UiTween.EaseOutBack(t));
             title.color = new Color(textColor.r, textColor.g, textColor.b, Mathf.Clamp01(t * 4f));
         }, title));
+        if (title == null) yield break; // popup was closed meanwhile: UiTween stops quietly, so nothing may be touched after it
         r.localScale = Vector3.one;
     }
 
@@ -519,6 +528,10 @@ public class PopUpManager : MonoBehaviour
         }
 
         StartCoroutine(RewardButtons.PopIn(buttons));
+
+        // Reveal is over: tapping next to the buttons closes the popup again
+        Button popUpButton = popUp.GetComponent<Button>();
+        if (popUpButton != null) popUpButton.interactable = true;
     }
 
     /// <summary>
