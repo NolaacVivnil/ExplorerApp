@@ -299,9 +299,15 @@ public class PopUpManager : MonoBehaviour
             // (dark overlay, "Congrats!" on top, golden light, same stamp reveal, same buttons).
             yield return StartCoroutine(PlayStampRewardPage(PopUp, content, request));
         }
+        else if (request.type == PopupType.ShowStamp)
+        {
+            // Stamp in the album: the same stamp animation as the reward page, just without the light
+            yield return StartCoroutine(StampReveal.Play(content.transform, content.GetComponent<Image>(), StampReveal.SpawnScale));
+            if (clickTransform != null) clickTransform.gameObject.SetActive(true);
+        }
         else
         {
-            // Album viewer (ShowStamp) and photo viewer keep their own animation.
+            // Photo viewer keeps its own animation.
             yield return StartCoroutine(AnimateStampSequence(content.transform, clickTransform));
         }
 
