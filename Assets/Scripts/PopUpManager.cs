@@ -82,7 +82,8 @@ public class PopUpManager : MonoBehaviour
     private const int PhotoHeight = 1920;
     private const int StampPhotoSize = 300;
     private const int PhotoJpegQuality = 95;
-    private static readonly Color ViewerBackgroundColor = new Color32(0x14, 0x11, 0x0F, 0xEF);
+    // Dark overlay behind stamps/photos. Public, so the shop uses exactly the same one when a chest is opened.
+    public static readonly Color ViewerBackgroundColor = new Color32(0x14, 0x11, 0x0F, 0xEF);
     private static readonly Color SelectedStampColor = new Color32(0x7F, 0x7F, 0x7F, 0x7F);
 
     private sealed class StampChoice
@@ -291,7 +292,21 @@ public class PopUpManager : MonoBehaviour
             Debug.LogWarning("PopUpManager: RewardPopUpPrefab is missing a Button component.");
         }
 
-        yield return StartCoroutine(AnimateStampSequence(content.transform, clickTransform));
+        if (request.type == PopupType.StampReward)
+        {
+            // New stamp: same reveal as the chest in the shop, then two buttons instead of "Click anywhere".
+            yield return StartCoroutine(StampReveal.Play(content.transform));
+
+            if (PopUp != null)
+            {
+                ShowRewardButtons(PopUp, request);
+            }
+        }
+        else
+        {
+            // Album viewer (ShowStamp) and photo viewer keep their own animation.
+            yield return StartCoroutine(AnimateStampSequence(content.transform, clickTransform));
+        }
 
         while (PopUp != null)
         {
@@ -303,6 +318,53 @@ public class PopUpManager : MonoBehaviour
             Destroy(photoSprite);
         if (photoTexture != null)
             Destroy(photoTexture);
+    }
+
+    // Buttons under a new stamp: "See in album" (opens the album on this stamp) and "Continue" (closes the popup).
+    // Tapping outside the buttons still closes the popup, because the popup itself is a Button.
+    private void ShowRewardButtons(GameObject popUp, PopupRequest request)
+    {
+        // Reuse the popup's own font, so the buttons look like the rest of the popup.
+        TMP_Text anyText = popUp.GetComponentInChildren<TMP_Text>(true);
+        TMP_FontAsset font = anyText != null ? anyText.font : null;
+
+        string colorHex = request.colorHex;
+        string path = request.path;
+
+        Action closePopup = () =>
+        {
+            if (popUp != null)
+            {
+                Destroy(popUp);
+            }
+        };
+
+        // More stamps from the same reward are queued behind this one: only offer "Next" here.
+        // "See in album" shows up on the last stamp, so the player is not pulled away from the rest.
+        bool moreStampsFollow = popupQueue.Count > 0;
+
+        RectTransform buttons;
+        if (moreStampsFollow)
+        {
+            buttons = RewardButtons.Create(popUp.transform, font, "Next", closePopup, null, null, 110f);
+        }
+        else
+        {
+            buttons = RewardButtons.Create(
+                popUp.transform, font,
+                "See in album",
+                () =>
+                {
+                    if (DataManager.Instance != null)
+                    {
+                        DataManager.Instance.OpenAlbumOnStamp(colorHex, path);
+                    }
+                },
+                "Continue", closePopup,
+                110f);
+        }
+
+        StartCoroutine(RewardButtons.PopIn(buttons));
     }
 
     /// <summary>

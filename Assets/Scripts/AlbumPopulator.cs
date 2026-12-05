@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
@@ -44,7 +46,75 @@ public class AlbumPopulator : MonoBehaviour
 
     private void Start()
     {
-        SetState(PhotosState);
+        // Another scene (e.g. the shop) can ask the album to open on the stamps tab and show one stamp.
+        string focusColor = null;
+        string focusPath = null;
+        bool openOnStamp = DataManager.Instance != null &&
+            DataManager.Instance.ConsumeAlbumStampRequest(out focusColor, out focusPath);
+
+        SetState(openOnStamp ? StampsState : PhotosState);
+
+        if (openOnStamp)
+            StartCoroutine(ScrollToAndRevealStamp(focusColor, focusPath));
+    }
+
+    // Remembers the last spawned object per stamp type, so we can find "the newest copy" again.
+    private readonly Dictionary<string, GameObject> lastStampObjects = new Dictionary<string, GameObject>();
+
+    private static string StampKey(string color, string path)
+    {
+        return color + "|" + path;
+    }
+
+    // Scrolls the stamps list to the given stamp and lets it pop in.
+    private IEnumerator ScrollToAndRevealStamp(string color, string path)
+    {
+        if (!lastStampObjects.TryGetValue(StampKey(color, path), out GameObject target) || target == null)
+            yield break;
+
+        RectTransform targetRect = target.transform as RectTransform;
+        ScrollRect scrollRect = scrollViewStamps != null ? scrollViewStamps.GetComponent<ScrollRect>() : null;
+
+        // Hide it first, so it does not flash at full size before the pop-in.
+        target.transform.localScale = Vector3.zero;
+
+        // Wait one frame, so the grid layout has its final positions.
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+
+        if (scrollRect != null && scrollRect.content != null && scrollRect.viewport != null && targetRect != null)
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(scrollRect.content);
+
+            // Move the content so the stamp ends up in the middle of the viewport (clamped to the list end).
+            Vector2 targetInViewport = scrollRect.viewport.InverseTransformPoint(targetRect.TransformPoint(targetRect.rect.center));
+            Vector2 content = scrollRect.content.anchoredPosition;
+            content.y += scrollRect.viewport.rect.center.y - targetInViewport.y;
+
+            scrollRect.StopMovement();
+            scrollRect.content.anchoredPosition = content;
+            scrollRect.verticalNormalizedPosition = Mathf.Clamp01(scrollRect.verticalNormalizedPosition);
+        }
+
+        // Short pause so the player sees the list first, then the stamp pops in.
+        yield return new WaitForSeconds(0.25f);
+
+        const float duration = 0.5f;
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            if (target == null)
+                yield break;
+
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration) - 1f;
+            float scale = 1f + 2.70158f * t * t * t + 1.70158f * t * t; // ease out back (slight overshoot)
+            target.transform.localScale = Vector3.one * scale;
+            yield return null;
+        }
+
+        if (target != null)
+            target.transform.localScale = Vector3.one;
     }
 
     private void OnDestroy()
@@ -146,6 +216,7 @@ public class AlbumPopulator : MonoBehaviour
         if (hasStamps && !stampsPopulated)
         {
             DestroyChildren(stampsContent);
+            lastStampObjects.Clear();
             stampsPopulated = false;
         }
 
@@ -191,6 +262,7 @@ public class AlbumPopulator : MonoBehaviour
                 Button stampButton = GetOrAddButton(stampObject);
                 string stampColor = stampItem.color;
                 string stampPath = stampItem.path;
+                lastStampObjects[StampKey(stampColor, stampPath)] = stampObject; // last copy wins = newest
 
                 stampButton.onClick.AddListener(() =>
                     PopUpManager.Instance.ShowStamp(stampColor, stampPath));

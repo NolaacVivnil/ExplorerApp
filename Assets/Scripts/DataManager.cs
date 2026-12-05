@@ -120,8 +120,9 @@ public class StampItem
 [Serializable]
 public class InventoryData
 {
-    public int gold;
-    public int gems;
+    // Start values for a brand-new inventory (an existing inventory.dat keeps its own numbers)
+    public int gold = 1630;
+    public int gems = 56;
     // Id of a chest that was bought in the shop but not opened yet (empty = none)
     public string pendingChest = "";
     public List<StampItem> stamps = new List<StampItem>();
@@ -145,13 +146,58 @@ public class DataManager : MonoBehaviour
     [Header("Testing")]
     [Tooltip("Editor only: marks arrive/photo/quiz of every place as completed on load, so only 'reward' is left to click. Turn OFF when done testing.")]
     public bool debugCompleteAllButReward = true;
-
+    [Tooltip("Every start sets gold and gems to the values below, overriding the saved inventory. Turn OFF before release.")]
+    public bool debugForceStartCurrency = true;
+    private const int DebugStartGold = 1630;
+    private const int DebugStartGems = 56;
     [Header("Current State")]
     public string lastScene = "Home";
     public string currentScene = "Home";
     public int selectedArea = -1;
     public string selectedCategory = "";
     public string selectedPlaceId = "";
+
+    // One-shot request from another scene (e.g. the shop): "open the album on the stamps tab and show this stamp".
+    // Not serialized on purpose: it only lives until the album has read it.
+    [NonSerialized] private bool albumStampRequested;
+    [NonSerialized] private string albumStampColor;
+    [NonSerialized] private string albumStampPath;
+
+    public void RequestAlbumStamp(string color, string path)
+    {
+        albumStampRequested = true;
+        albumStampColor = color;
+        albumStampPath = path;
+    }
+
+    /// <summary>
+    /// Switches to the album tab (same bookkeeping as the bottom menu) and asks it to show the given stamp.
+    /// Used by the "See in album" button after a new stamp (quest reward and chest).
+    /// </summary>
+    public void OpenAlbumOnStamp(string color, string path)
+    {
+        RequestAlbumStamp(color, path);
+
+        selectedArea = -1;
+        selectedCategory = "";
+        selectedPlaceId = "";
+        lastScene = currentScene;
+        currentScene = "Album";
+        SceneManager.LoadScene("Album");
+    }
+
+    /// <summary>Returns true once per request and clears it, so a later album visit opens normally.</summary>
+    public bool ConsumeAlbumStampRequest(out string color, out string path)
+    {
+        color = albumStampColor;
+        path = albumStampPath;
+
+        bool wasRequested = albumStampRequested;
+        albumStampRequested = false;
+        albumStampColor = null;
+        albumStampPath = null;
+        return wasRequested;
+    }
 
     void Awake()
     {
@@ -248,6 +294,13 @@ public class DataManager : MonoBehaviour
         {
             inventory = new InventoryData();
             SaveInventory();
+        }
+
+        // Testing: every app start begins with the same currency, no matter what is saved
+        if (debugForceStartCurrency)
+        {
+            inventory.gold = DebugStartGold;
+            inventory.gems = DebugStartGems;
         }
     }
 

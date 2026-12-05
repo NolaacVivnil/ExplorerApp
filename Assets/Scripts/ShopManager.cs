@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -27,7 +27,8 @@ public class ShopChest
 {
     public string id;
     public string displayName;
-    public int price;
+    public int price;                 // gold
+    public int gemPrice;              // additional gems (0 = gold only)
     [Tooltip("File name (without extension) inside Resources/Shop/. Optional open-state image: <imageName>-open")]
     public string imageName;
     public List<ShopStamp> possibleStamps = new List<ShopStamp>();
@@ -43,6 +44,43 @@ public class ShopManager : MonoBehaviour
     private enum ChestState { NotBought, Bought, Opening, Opened }
 
     private const int PressesToOpen = 3;
+    private const float CurrencyPillHeight = 84f; // height of the gold / gems pills in the header
+    private const float CurrencyIconSize = 56f;
+    private const float CountDuration = 0.6f;     // how long the gold / gems number needs to count to its new value
+    private const float DeltaDuration = 2.4f;     // how long the "-150" / "+150" is visible
+    private const float DeltaDrift = 30f;         // how far it drifts down
+    private const float DeltaGap = 6f;            // space between the pill and the "-150"
+    private static readonly Color GainColor = new Color32(0x2E, 0x9E, 0x4F, 255); // green for "+"
+    // TODO: Decide how the player gets back from a chest detail view without buying (back button, tap outside, ...).
+    //       The "< Back" button is switched off for now; set this to true to bring it back.
+    private const bool ShowBackButton = false;
+    private const float LightStartDelay = 0.25f;    // seconds after the chest opens until the light starts
+    private const float LightBurstDuration = 0.95f; // how long the light needs to fade in and settle
+    private const float BuyIconSize = 64f;          // coin / gem icon inside the buy button
+    private const float HeaderHeight = 150f;      // height of the header (title + balances)
+    private const float ChestBoughtLift = 90f;  // how far the chest moves up (towards the middle) after buying
+    private const float CongratsHeight = 190f;  // height of the two-line "Congrats!" text at the top
+    private const float MinButtonsMargin = 20f; // the reward buttons never get closer than this to the bottom bar
+    private const float ChestOpeningY = 110f;     // where the opening of the open chest sits, above the chest centre
+    private const float LightFlashAlpha = 1f;     // brightness of the light right when the chest opens
+    private const float LightRestAlpha = 0.85f;   // brightness while the stamp rises
+    private static readonly Vector2 LightSize = new Vector2(1700f, 1700f); // size of the light: square = round
+
+    // Light colour per chest type
+    private static readonly Color CopperLight = new Color(1f, 0.55f, 0.28f, 1f);
+    private static readonly Color SilverLight = new Color(0.86f, 0.89f, 0.93f, 1f); // neutral grey, only a hint of blue
+    private static readonly Color GoldLight = new Color(1f, 0.82f, 0.35f, 1f);
+
+    private static Color LightColorFor(ShopChest chest)
+    {
+        switch (chest.id)
+        {
+            case "wood": return CopperLight;
+            case "silver": return SilverLight;
+            default: return GoldLight;
+        }
+    }
+    private const float StampRiseOffset = 130f; // how far above the chest centre the stamp comes to rest before it grows
 
     [Header("Look & Feel")]
     [Tooltip("Font used for all shop texts (Rubik-SemiBold SDF like the rest of the app).")]
@@ -56,7 +94,6 @@ public class ShopManager : MonoBehaviour
     [SerializeField] private bool grantMissingGoldInEditor = true;
 
     // App colors (same as the rest of the UI)
-    private static readonly Color BackgroundColor = new Color32(0xF3, 0xDF, 0xA2, 255);
     private static readonly Color TextColor = new Color32(0x14, 0x11, 0x0F, 255);
     private static readonly Color CardColor = new Color32(0xFF, 0xFC, 0xF9, 255);
     private static readonly Color AccentColor = new Color32(0x9C, 0x1C, 0x2F, 255);
@@ -65,6 +102,14 @@ public class ShopManager : MonoBehaviour
     private RectTransform root;
     private GameObject gridView;
     private TextMeshProUGUI goldText;
+    private TextMeshProUGUI gemsText;
+    private int shownGold = -1;                // the number currently displayed (-1 = nothing shown yet)
+    private int shownGems = -1;
+    private int lastGold = -1;                 // the real value we last counted to (used for the "-150" label)
+    private int lastGems = -1;
+    private Coroutine chestMoveRoutine;        // chest moving up (after buying) or down (while opening)
+    private Coroutine goldCountRoutine;
+    private Coroutine gemsCountRoutine;
     private AutoGridLayoutColumns autoGrid;
     private RectTransform gridContent;
 
@@ -75,10 +120,15 @@ public class ShopManager : MonoBehaviour
     private Button backButton;
     private Button actionButton;
     private TextMeshProUGUI actionButtonText;
+    private RectTransform buyContent;          // row inside the buy button: "Buy for" + icons + prices
+    private readonly List<GameObject> buyPriceItems = new List<GameObject>();
+    private RectTransform rewardButtons;       // "See in album" + "Back to shop", created after the chest is opened
+    private ShopStamp lastReward;              // the stamp that just came out of the chest
     private RectTransform chestArea;
     private RectTransform chestRect;
     private Image chestImage;
-    private Image glowImage;
+    private Image dimOverlay;                  // dark overlay behind the bought chest (same as behind a stamp in the album)
+    private Image lightImage;                  // the one golden light in FRONT of the chest, shining out of the opening
     private RectTransform stampRect;
     private Image stampImage;
 
@@ -88,7 +138,6 @@ public class ShopManager : MonoBehaviour
     private int pressCount;
     private Coroutine shakeRoutine;
 
-    private static Sprite roundedSprite;
     private static Sprite glowSprite;
 
     private static List<ShopChest> DefaultChests()
@@ -115,8 +164,8 @@ public class ShopManager : MonoBehaviour
         return new List<ShopChest>
         {
             new ShopChest { id = "wood",   displayName = "Wooden Chest", price = 100, imageName = "chest-wood",   possibleStamps = tinted },
-            new ShopChest { id = "silver", displayName = "Silver Chest", price = 250, imageName = "chest-silver", possibleStamps = better },
-            new ShopChest { id = "gold",   displayName = "Golden Chest", price = 500, imageName = "chest-gold",   possibleStamps = best },
+            new ShopChest { id = "silver", displayName = "Silver Chest", price = 250, gemPrice = 2, imageName = "chest-silver", possibleStamps = better },
+            new ShopChest { id = "gold",   displayName = "Golden Chest", price = 500, gemPrice = 5, imageName = "chest-gold",   possibleStamps = best },
         };
     }
 
@@ -171,11 +220,37 @@ public class ShopManager : MonoBehaviour
         root.anchorMax = Vector2.one;
         root.offsetMin = Vector2.zero;
         root.offsetMax = Vector2.zero;
-        root.SetAsFirstSibling();
+        PlaceAboveBackgroundBelowMenu(canvas);
 
         BuildGridView();
         BuildDetailView();
         BuildHeader(); // last, so it is drawn above both views
+    }
+
+    /// <summary>
+    /// Draw order in a Canvas = order of the children (last child is drawn on top).
+    /// The shop must be above the scene background (full-screen image) but below the bottom menu,
+    /// so we insert it right in front of the menu instead of at a fixed position.
+    /// </summary>
+    private void PlaceAboveBackgroundBelowMenu(Transform canvas)
+    {
+        MenuButton menu = canvas.GetComponentInChildren<MenuButton>(true);
+        if (menu == null)
+        {
+            return; // no menu found: just stay on top (last child)
+        }
+
+        // Walk up from the MenuButton script to the direct child of the canvas (the "Menu" object)
+        Transform menuRoot = menu.transform;
+        while (menuRoot.parent != null && menuRoot.parent != canvas)
+        {
+            menuRoot = menuRoot.parent;
+        }
+
+        if (menuRoot.parent == canvas)
+        {
+            root.SetSiblingIndex(menuRoot.GetSiblingIndex());
+        }
     }
 
     private void BuildHeader()
@@ -184,24 +259,71 @@ public class ShopManager : MonoBehaviour
         header.anchorMin = new Vector2(0f, 1f);
         header.anchorMax = Vector2.one;
         header.pivot = new Vector2(0.5f, 1f);
-        header.sizeDelta = new Vector2(0f, 150f);
+        header.sizeDelta = new Vector2(0f, HeaderHeight);
         header.anchoredPosition = Vector2.zero;
 
         TextMeshProUGUI title = NewText("Title", header, "Shop", 84f, TextColor, TextAlignmentOptions.Left);
         Stretch(title.rectTransform, 60f, 0f, 400f, 0f);
 
-        goldText = NewText("Gold", header, "0 gold", 52f, AccentColor, TextAlignmentOptions.Right);
-        goldText.rectTransform.anchorMin = new Vector2(0.4f, 0f);
-        goldText.rectTransform.anchorMax = Vector2.one;
-        goldText.rectTransform.offsetMin = Vector2.zero;
-        goldText.rectTransform.offsetMax = new Vector2(-60f, 0f);
+        // Currency display top right: two white pills, each with an icon and a number (no words)
+        RectTransform currencies = NewRect("Currencies", header);
+        currencies.anchorMin = currencies.anchorMax = new Vector2(1f, 0.5f);
+        currencies.pivot = new Vector2(1f, 0.5f);
+        currencies.anchoredPosition = new Vector2(-40f, 0f);
+        currencies.sizeDelta = new Vector2(0f, CurrencyPillHeight);
+        HorizontalLayoutGroup row = currencies.gameObject.AddComponent<HorizontalLayoutGroup>();
+        row.spacing = 16f;
+        row.childAlignment = TextAnchor.MiddleRight;
+        row.childControlWidth = true;
+        row.childControlHeight = false;
+        row.childForceExpandWidth = false;
+        row.childForceExpandHeight = false;
+        ContentSizeFitter rowFitter = currencies.gameObject.AddComponent<ContentSizeFitter>();
+        rowFitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        rowFitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+
+        goldText = BuildCurrencyPill(currencies, "Gold", "Shop/icon-coin");
+        gemsText = BuildCurrencyPill(currencies, "Gems", "Shop/icon-gem");
+    }
+
+    // White rounded pill (no outline) with icon + number. Returns the number label.
+    private TextMeshProUGUI BuildCurrencyPill(RectTransform parent, string name, string iconResource)
+    {
+        RectTransform pill = NewRect(name, parent);
+        pill.sizeDelta = new Vector2(0f, CurrencyPillHeight);
+        Image background = pill.gameObject.AddComponent<Image>();
+        MakeRounded(background);
+        background.color = Color.white;
+        background.raycastTarget = false;
+
+        HorizontalLayoutGroup layout = pill.gameObject.AddComponent<HorizontalLayoutGroup>();
+        layout.padding = new RectOffset(14, 30, 0, 0);
+        layout.spacing = 10f;
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+
+        Image icon = NewImage("Icon", pill, LoadSprite(iconResource), Color.white);
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+        icon.rectTransform.sizeDelta = new Vector2(CurrencyIconSize, CurrencyIconSize);
+        LayoutElement iconSize = icon.gameObject.AddComponent<LayoutElement>();
+        iconSize.preferredWidth = CurrencyIconSize;
+        iconSize.preferredHeight = CurrencyIconSize;
+
+        TextMeshProUGUI amount = NewText("Amount", pill, "0", 40f, TextColor, TextAlignmentOptions.Left);
+        amount.fontStyle = FontStyles.Bold;
+        amount.rectTransform.sizeDelta = new Vector2(0f, CurrencyPillHeight);
+        return amount;
     }
 
     private void BuildGridView()
     {
         // ScrollRect -> Viewport -> Content (grid)
         RectTransform scroll = NewRect("GridView", root);
-        Stretch(scroll, 0f, 0f, 0f, 150f);
+        Stretch(scroll, 0f, 0f, 0f, HeaderHeight);
         gridView = scroll.gameObject;
 
         RectTransform viewport = NewRect("Viewport", scroll);
@@ -260,22 +382,43 @@ public class ShopManager : MonoBehaviour
         Image chestPicture = NewImage("Chest", card, LoadSprite("Shop/" + chest.imageName), Color.white);
         chestPicture.preserveAspect = true;
         chestPicture.raycastTarget = false;
-        SetAnchors(chestPicture.rectTransform, 0.08f, 0.30f, 0.92f, 0.96f);
+        SetAnchors(chestPicture.rectTransform, 0.08f, 0.36f, 0.92f, 0.97f);
 
         TextMeshProUGUI cardName = NewText("Name", card, chest.displayName, 44f, TextColor, TextAlignmentOptions.Center);
-        SetAnchors(cardName.rectTransform, 0.03f, 0.15f, 0.97f, 0.30f);
+        SetAnchors(cardName.rectTransform, 0.03f, 0.23f, 0.97f, 0.36f);
 
-        TextMeshProUGUI cardPrice = NewText("Price", card, $"{chest.price} gold", 40f, AccentColor, TextAlignmentOptions.Center);
-        SetAnchors(cardPrice.rectTransform, 0.03f, 0.03f, 0.97f, 0.15f);
+        // Price under the chest: same pills as the currency display in the header (icon + number).
+        // Gold always; gems only if the chest costs gems.
+        RectTransform priceRow = NewRect("Price", card);
+        SetAnchors(priceRow, 0.03f, 0.03f, 0.97f, 0.22f);
+        HorizontalLayoutGroup row = priceRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+        row.spacing = 12f;
+        row.childAlignment = TextAnchor.MiddleCenter;
+        row.childControlWidth = true;
+        row.childControlHeight = false;
+        row.childForceExpandWidth = false;
+        row.childForceExpandHeight = false;
+
+        BuildCurrencyPill(priceRow, "GoldPrice", "Shop/icon-coin").text = chest.price.ToString();
+        if (chest.gemPrice > 0)
+        {
+            BuildCurrencyPill(priceRow, "GemPrice", "Shop/icon-gem").text = chest.gemPrice.ToString();
+        }
     }
 
     private void BuildDetailView()
     {
         RectTransform detail = NewRect("DetailView", root);
-        Stretch(detail, 0f, 0f, 0f, 150f);
-        Image detailBackground = detail.gameObject.AddComponent<Image>(); // hides the grid + blocks clicks behind
-        detailBackground.color = BackgroundColor;
+        Stretch(detail, 0f, 0f, 0f, HeaderHeight);
+        Image detailBackground = detail.gameObject.AddComponent<Image>(); // invisible; only blocks clicks behind
+        detailBackground.color = new Color(1f, 1f, 1f, 0f);               // the scene's own Background stays visible
         detailView = detail.gameObject;
+
+        // Dark overlay behind the chest once it is bought: the same one as behind a stamp in the album
+        Color dim = PopUpManager.ViewerBackgroundColor;
+        dimOverlay = NewImage("DimOverlay", detail, null, new Color(dim.r, dim.g, dim.b, 0f));
+        dimOverlay.raycastTarget = false;
+        Stretch(dimOverlay.rectTransform, 0f, 0f, 0f, -HeaderHeight); // reaches up over the header, so "Shop" and the balances are dimmed too
 
         // Back button (top left)
         RectTransform back = NewRect("BackButton", detail);
@@ -298,17 +441,18 @@ public class ShopManager : MonoBehaviour
         nameText.rectTransform.anchorMax = new Vector2(1f, 1f);
         nameText.rectTransform.pivot = new Vector2(0.5f, 1f);
         nameText.rectTransform.anchoredPosition = new Vector2(0f, -130f);
-        nameText.rectTransform.sizeDelta = new Vector2(0f, 110f);
+        nameText.rectTransform.sizeDelta = new Vector2(-80f, 110f);
+        // Also shows "Congrats! You got a new stamp!" after opening, so a long text shrinks to fit instead of overflowing
+        nameText.enableAutoSizing = true;
+        nameText.fontSizeMin = 44f;
+        nameText.fontSizeMax = 72f;
 
         // Chest area: glow (behind) -> chest -> stamp (in front)
         chestArea = NewRect("ChestArea", detail);
-        chestArea.anchorMin = chestArea.anchorMax = new Vector2(0.5f, 0.55f);
-        chestArea.sizeDelta = new Vector2(760f, 760f);
+        // A bit lower than the middle: the stamp rises out of the chest up to the middle (see StampRiseOffset)
+        chestArea.anchorMin = chestArea.anchorMax = new Vector2(0.5f, 0.48f);
+        chestArea.sizeDelta = new Vector2(700f, 700f);
         chestArea.anchoredPosition = Vector2.zero;
-
-        glowImage = NewImage("Glow", chestArea, GetGlowSprite(), new Color(1f, 1f, 1f, 0f));
-        glowImage.raycastTarget = false;
-        glowImage.rectTransform.sizeDelta = new Vector2(1000f, 1000f);
 
         chestImage = NewImage("Chest", chestArea, null, Color.white);
         chestImage.preserveAspect = true;
@@ -319,12 +463,21 @@ public class ShopManager : MonoBehaviour
         chestButton.transition = Selectable.Transition.None;
         chestButton.onClick.AddListener(OnChestPressed);
 
+        // The ONE light of the opened chest: a golden glow in the opening. Drawn above the chest but below the stamp.
+        lightImage = NewImage("Light", chestArea, GetGlowSprite(), new Color(1f, 1f, 1f, 0f)); // colour is set per chest in ShowDetail
+        lightImage.raycastTarget = false;
+        lightImage.rectTransform.anchoredPosition = new Vector2(0f, ChestOpeningY);
+        lightImage.rectTransform.sizeDelta = LightSize;
+
         stampImage = NewImage("Stamp", chestArea, null, Color.white);
         stampImage.preserveAspect = true;
         stampImage.raycastTarget = false;
         stampRect = stampImage.rectTransform;
-        stampRect.sizeDelta = new Vector2(640f, 640f);
+        stampRect.sizeDelta = new Vector2(300f, 300f); // same base size as StampPrefab, so StampReveal scales it identically
         stampImage.gameObject.SetActive(false);
+
+        // The big light and the swelling stamp must not hide the text at the top: draw it above the chest area
+        nameText.rectTransform.SetSiblingIndex(chestArea.GetSiblingIndex() + 1);
 
         // Info text under the chest
         infoText = NewText("Info", detail, "", 56f, TextColor, TextAlignmentOptions.Center);
@@ -334,7 +487,7 @@ public class ShopManager : MonoBehaviour
         infoText.rectTransform.anchoredPosition = new Vector2(0f, 290f);
         infoText.rectTransform.sizeDelta = new Vector2(-120f, 150f);
 
-        // Buy / "Stick stamp in passport" button
+        // Buy button (after the chest is opened, the shared RewardButtons are shown instead)
         RectTransform action = NewRect("ActionButton", detail);
         action.anchorMin = action.anchorMax = new Vector2(0.5f, 0f);
         action.pivot = new Vector2(0.5f, 0f);
@@ -345,8 +498,20 @@ public class ShopManager : MonoBehaviour
         actionImage.color = AccentColor;
         actionButton = action.gameObject.AddComponent<Button>();
         actionButton.targetGraphic = actionImage;
-        actionButtonText = NewText("Text", action, "", 56f, CardColor, TextAlignmentOptions.Center);
-        Stretch(actionButtonText.rectTransform, 20f, 0f, 20f, 0f);
+
+        // Button content as one centred row: "Buy for" + [coin] 250 + [gem] 2 (icons instead of the words gold / gems)
+        buyContent = NewRect("Content", action);
+        Stretch(buyContent, 20f, 0f, 20f, 0f);
+        HorizontalLayoutGroup buyRow = buyContent.gameObject.AddComponent<HorizontalLayoutGroup>();
+        buyRow.spacing = 14f;
+        buyRow.childAlignment = TextAnchor.MiddleCenter;
+        buyRow.childControlWidth = true;
+        buyRow.childControlHeight = true;
+        buyRow.childForceExpandWidth = false;
+        buyRow.childForceExpandHeight = false;
+
+        actionButtonText = NewText("Text", buyContent, "", 52f, CardColor, TextAlignmentOptions.Center);
+        actionButtonText.fontStyle = FontStyles.Bold;
     }
 
     // ------------------------------------------------------------------------------------------
@@ -376,37 +541,112 @@ public class ShopManager : MonoBehaviour
         SetAlpha(chestImage, 1f);
         chestRect.localRotation = Quaternion.identity;
         chestRect.localScale = Vector3.one;
-        SetAlpha(glowImage, 0f);
-        glowImage.rectTransform.localScale = Vector3.one;
+        // Light colour depends on the chest (copper / silver / gold)
+        Color light = LightColorFor(chest);
+        light.a = 0f;
+        lightImage.color = light;
+        lightImage.rectTransform.localScale = Vector3.one;
+        lightImage.rectTransform.anchoredPosition = new Vector2(0f, ChestOpeningY);
         stampImage.gameObject.SetActive(false);
         actionButton.transform.localRotation = Quaternion.identity;
         actionButton.transform.localScale = Vector3.one;
+        if (rewardButtons != null)
+        {
+            Destroy(rewardButtons.gameObject);
+            rewardButtons = null;
+        }
+        // After an opening the name text was reused for the congrats text: back to the normal chest name look
+        if (chestMoveRoutine != null) StopCoroutine(chestMoveRoutine);
+        chestArea.anchoredPosition = Vector2.zero; // chest back in its normal spot
+        nameText.color = TextColor;
+        nameText.enableAutoSizing = true;
+        SetAlpha(dimOverlay, 0f); // background bright again
+        nameText.rectTransform.localScale = Vector3.one;
+        nameText.rectTransform.pivot = new Vector2(0.5f, 1f);
+        nameText.rectTransform.anchoredPosition = new Vector2(0f, -130f);
+        nameText.rectTransform.sizeDelta = new Vector2(-80f, 110f);
         nameText.text = chest.displayName;
 
         if (alreadyBought)
         {
-            EnterBoughtState();
+            EnterBoughtState(false); // resumed chest: already in "bought" position, no animation
         }
         else
         {
             state = ChestState.NotBought;
             infoText.color = TextColor;
             infoText.text = "Contains 1 random stamp";
-            backButton.gameObject.SetActive(true);
-            ShowActionButton($"Buy for {chest.price} gold", OnBuyPressed);
+            backButton.gameObject.SetActive(ShowBackButton);
+            ShowActionButton("Buy for", OnBuyPressed);
+            ShowBuyPrice(chest);
         }
 
         RefreshGold();
     }
 
-    private void EnterBoughtState()
+    private void EnterBoughtState(bool animate)
     {
         state = ChestState.Bought;
         pressCount = 0;
-        infoText.color = TextColor;
+        infoText.color = CardColor; // light text, because the background gets dark now
         infoText.text = "Press on the chest to open it";
         actionButton.gameObject.SetActive(false);
         backButton.gameObject.SetActive(false); // the chest is paid for, so the player should open it now
+
+        // The chest name disappears and the chest moves up a bit towards the middle
+        if (chestMoveRoutine != null) StopCoroutine(chestMoveRoutine);
+        if (animate)
+        {
+            StartCoroutine(UiTween.Run(0.3f, t => SetAlpha(nameText, TextColor.a * (1f - t)), nameText));
+            StartCoroutine(UiTween.Run(0.45f, t => SetAlpha(dimOverlay, DimAlpha() * t), dimOverlay)); // background darkens
+            chestMoveRoutine = StartCoroutine(MoveChestTo(ChestBoughtLift, 0.5f));
+        }
+        else
+        {
+            SetAlpha(nameText, 0f);
+            SetAlpha(dimOverlay, DimAlpha());
+            chestArea.anchoredPosition = new Vector2(0f, ChestBoughtLift);
+        }
+    }
+
+    private static float DimAlpha()
+    {
+        return PopUpManager.ViewerBackgroundColor.a;
+    }
+
+    // Smoothly moves the whole chest area (chest + light) to the given height offset
+    private IEnumerator MoveChestTo(float targetY, float duration)
+    {
+        float startY = chestArea.anchoredPosition.y;
+        yield return StartCoroutine(UiTween.Run(duration, t =>
+            chestArea.anchoredPosition = new Vector2(0f, Mathf.Lerp(startY, targetY, UiTween.SmoothStep(t))), chestArea));
+        chestArea.anchoredPosition = new Vector2(0f, targetY);
+    }
+
+    // Puts the price behind "Buy for": coin icon + gold, and gem icon + gems if the chest also costs gems
+    private void ShowBuyPrice(ShopChest chest)
+    {
+        foreach (GameObject item in buyPriceItems) Destroy(item); // from the previously shown chest
+        buyPriceItems.Clear();
+
+        AddBuyPriceItem("Shop/icon-coin", chest.price);
+        if (chest.gemPrice > 0) AddBuyPriceItem("Shop/icon-gem", chest.gemPrice);
+    }
+
+    private void AddBuyPriceItem(string iconResource, int amount)
+    {
+        Image icon = NewImage("PriceIcon", buyContent, LoadSprite(iconResource), Color.white);
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+        LayoutElement iconSize = icon.gameObject.AddComponent<LayoutElement>();
+        iconSize.preferredWidth = BuyIconSize;
+        iconSize.preferredHeight = BuyIconSize;
+
+        TextMeshProUGUI number = NewText("PriceAmount", buyContent, amount.ToString(), 52f, CardColor, TextAlignmentOptions.Center);
+        number.fontStyle = FontStyles.Bold;
+
+        buyPriceItems.Add(icon.gameObject);
+        buyPriceItems.Add(number.gameObject);
     }
 
     private void ShowActionButton(string label, Action onClick)
@@ -417,10 +657,112 @@ public class ShopManager : MonoBehaviour
         actionButton.gameObject.SetActive(true);
     }
 
+    // Shows the real gold / gems numbers in the header. If a number changed, it counts to the new value
+    // (down after buying, up after earning: it is the same animation in both directions).
     private void RefreshGold()
     {
         int gold = DataManager.Instance != null ? DataManager.Instance.inventory.gold : 0;
-        if (goldText != null) goldText.text = $"{gold} gold";
+        int gems = DataManager.Instance != null ? DataManager.Instance.inventory.gems : 0;
+        CountTo(goldText, ref shownGold, ref lastGold, ref goldCountRoutine, gold);
+        CountTo(gemsText, ref shownGems, ref lastGems, ref gemsCountRoutine, gems);
+    }
+
+    /// <summary>Adds gold and lets the header number count up. Use this for rewards in the shop.</summary>
+    public void AddGoldAnimated(int amount)
+    {
+        if (DataManager.Instance == null) return;
+        DataManager.Instance.AddGold(amount);
+        RefreshGold();
+    }
+
+    /// <summary>Adds gems and lets the header number count up. Use this for rewards in the shop.</summary>
+    public void AddGemsAnimated(int amount)
+    {
+        if (DataManager.Instance == null) return;
+        DataManager.Instance.AddGems(amount);
+        RefreshGold();
+    }
+
+    private void CountTo(TextMeshProUGUI label, ref int shown, ref int lastTarget, ref Coroutine routine, int target)
+    {
+        if (label == null) return;
+        if (routine != null) StopCoroutine(routine);
+        routine = null;
+
+        // First time (or nothing to animate): just show the number
+        if (shown < 0 || shown == target || !isActiveAndEnabled)
+        {
+            shown = target;
+            lastTarget = target;
+            label.text = target.ToString();
+            return;
+        }
+
+        // Little "-150" / "+150" under the pill, based on the real change (not on a half-counted display)
+        ShowDelta(label.rectTransform.parent as RectTransform, label, target - lastTarget);
+        lastTarget = target;
+
+        // The routine updates 'shown' while counting, but ref cannot be used in a coroutine: use the field instead
+        bool isGold = ReferenceEquals(label, goldText);
+        routine = StartCoroutine(CountRoutine(label, isGold, shown, target));
+    }
+
+    // A small red "-150" (spent) or green "+150" (earned) appears under the currency pill, drifts down a bit and fades out.
+    private void ShowDelta(RectTransform pill, TextMeshProUGUI numberLabel, int delta)
+    {
+        if (pill == null || numberLabel == null || delta == 0) return;
+
+        string text = delta > 0 ? "+" + delta : delta.ToString();
+        TextMeshProUGUI label = NewText("Delta", root, text, 42f, delta > 0 ? GainColor : AccentColor, TextAlignmentOptions.Center);
+        label.fontStyle = FontStyles.Bold;
+        label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        label.rectTransform.SetAsLastSibling(); // on top of the shop content
+
+        // Right-aligned with the digits of the balance above (last digit under last digit).
+        // The label lives in the shop root so layout groups and content do not hide it.
+        Vector3[] pillCorners = new Vector3[4];
+        pill.GetWorldCorners(pillCorners);
+        Vector3 pillBottom = root.InverseTransformPoint(pillCorners[0]);
+
+        Vector3[] numberCorners = new Vector3[4];
+        numberLabel.rectTransform.GetWorldCorners(numberCorners);
+        Vector3 numberRight = root.InverseTransformPoint(numberCorners[3]);
+
+        label.alignment = TextAlignmentOptions.Right;
+        label.rectTransform.pivot = new Vector2(1f, 0.5f); // pivot on the right edge, so position x = right edge of the digits
+        label.rectTransform.sizeDelta = new Vector2(240f, 60f);
+
+        Vector3 start = new Vector3(numberRight.x, pillBottom.y - DeltaGap - 30f, 0f);
+        label.rectTransform.localPosition = start;
+
+        StartCoroutine(DeltaRoutine(label, start));
+    }
+
+    private IEnumerator DeltaRoutine(TextMeshProUGUI label, Vector3 start)
+    {
+        Color color = label.color;
+        yield return StartCoroutine(UiTween.Run(DeltaDuration, t =>
+        {
+            label.rectTransform.localPosition = start + new Vector3(0f, -DeltaDrift * t, 0f); // steady, calm drift
+            color.a = 1f - Mathf.Clamp01((t - 0.5f) / 0.5f); // fully visible first half, fades out in the second half
+            label.color = color;
+        }, label));
+
+        if (label != null) Destroy(label.gameObject);
+    }
+
+    private IEnumerator CountRoutine(TextMeshProUGUI label, bool isGold, int from, int to)
+    {
+        yield return StartCoroutine(UiTween.Run(CountDuration, t =>
+        {
+            int value = Mathf.RoundToInt(Mathf.Lerp(from, to, UiTween.EaseOutCubic(t)));
+            label.text = value.ToString();
+            if (isGold) shownGold = value; else shownGems = value;
+        }));
+
+        label.text = to.ToString();
+        if (isGold) { shownGold = to; goldCountRoutine = null; }
+        else { shownGems = to; gemsCountRoutine = null; }
     }
 
     // ------------------------------------------------------------------------------------------
@@ -444,20 +786,31 @@ public class ShopManager : MonoBehaviour
             data.AddGold(currentChest.price - data.inventory.gold);
         }
 
-        if (!data.SpendGold(currentChest.price))
+        if (grantMissingGoldInEditor && Application.isEditor && data.inventory.gems < currentChest.gemPrice)
+        {
+            data.AddGems(currentChest.gemPrice - data.inventory.gems);
+        }
+
+        // Check BOTH currencies first, so nothing is deducted if one of them is missing
+        bool enoughGold = data.inventory.gold >= currentChest.price;
+        bool enoughGems = data.inventory.gems >= currentChest.gemPrice;
+        if (!enoughGold || !enoughGems)
         {
             infoText.color = AccentColor;
-            infoText.text = "Not enough gold";
+            infoText.text = !enoughGold ? "Not enough gold" : "Not enough gems";
             StartShake(actionButton.GetComponent<RectTransform>(), 4f, 0.4f, 4);
             return;
         }
+
+        data.SpendGold(currentChest.price);
+        if (currentChest.gemPrice > 0) data.SpendGems(currentChest.gemPrice);
 
         // Remember the paid chest, so it is not lost if the player leaves before opening it
         data.inventory.pendingChest = currentChest.id;
         data.SaveInventory();
 
         RefreshGold();
-        EnterBoughtState();
+        EnterBoughtState(true);
     }
 
     private void OnChestPressed()
@@ -483,6 +836,7 @@ public class ShopManager : MonoBehaviour
 
         // Decide + save the reward right away, so it can never get lost mid-animation
         ShopStamp reward = PickReward(currentChest);
+        lastReward = reward;
         GrantReward(reward);
         PrepareStamp(reward);
 
@@ -490,7 +844,7 @@ public class ShopManager : MonoBehaviour
         chestRect.localRotation = Quaternion.identity;
 
         // 1. Chest shakes harder and harder
-        yield return StartCoroutine(Tween(0.8f, t =>
+        yield return StartCoroutine(UiTween.Run(0.8f, t =>
         {
             float amplitude = Mathf.Lerp(4f, 12f, t);
             chestRect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.PI * 2f * 8f) * amplitude);
@@ -502,49 +856,126 @@ public class ShopManager : MonoBehaviour
         Sprite openSprite = LoadSprite("Shop/" + currentChest.imageName + "-open");
         if (openSprite != null) chestImage.sprite = openSprite;
 
-        StartCoroutine(Tween(0.6f, t =>
-        {
-            SetAlpha(glowImage, Mathf.Lerp(1f, 0.45f, t));
-            glowImage.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.4f, 1.6f, EaseOutCubic(t));
-        }));
-        yield return StartCoroutine(Tween(0.35f, t => chestRect.localScale = Vector3.one * (1.1f + 0.1f * Mathf.Sin(t * Mathf.PI))));
+        // Golden light shines out of the opening: flashes up quickly, then settles to a calmer glow
+        StartCoroutine(LightBurstRoutine());
+        // The chest sinks back down to its normal spot while it opens (so the stamp animation starts from the usual layout)
+        if (chestMoveRoutine != null) StopCoroutine(chestMoveRoutine);
+        Coroutine moveDown = StartCoroutine(MoveChestTo(0f, 0.55f));
+
+        yield return StartCoroutine(UiTween.Run(0.35f, t => chestRect.localScale = Vector3.one * (1.1f + 0.1f * Mathf.Sin(t * Mathf.PI))));
         chestRect.localScale = Vector3.one * 1.1f;
+        yield return moveDown; // wait until the chest has arrived
 
-        infoText.text = "Congrats! You got a new stamp!";
+        // The buttons get their spot now: vertically centred between the final stamp and the bottom bar.
+        float buttonsMargin = ComputeButtonsMargin();
 
-        // 3. Small stamp rises out of the chest
+        // 3. Stamp appears in the chest and rises to the middle. The "Congrats" text pops up together with it.
         stampImage.gameObject.SetActive(true);
-        yield return StartCoroutine(Tween(0.8f, t =>
+        StartCoroutine(PopCongratsText());
+
+        // Position glides on its own (a bit longer than the scale), so there is no stop between the steps
+        StartCoroutine(UiTween.Run(0.8f, t =>
         {
-            float e = EaseOutCubic(t);
-            stampRect.anchoredPosition = new Vector2(0f, Mathf.Lerp(-60f, 160f, e));
-            stampRect.localScale = Vector3.one * Mathf.Lerp(0.15f, 0.45f, e);
+            float e = 1f - (1f - t) * (1f - t); // gentle ease-out
+            stampRect.anchoredPosition = new Vector2(0f, Mathf.Lerp(-40f, StampRiseOffset, e));
+        }));
+        yield return StartCoroutine(UiTween.Run(0.35f, t =>
+        {
+            stampRect.localScale = Vector3.one * Mathf.Lerp(0.4f, StampReveal.StartScale, UiTween.SmoothStep(t));
             SetAlpha(stampImage, Mathf.Clamp01(t * 3f));
         }));
-        yield return new WaitForSeconds(0.35f);
 
-        // 4. Stamp grows and replaces the chest
-        Vector2 stampStart = stampRect.anchoredPosition;
-        yield return StartCoroutine(Tween(0.9f, t =>
+        // 4. The reveal starts right away (no pause): exactly the same animation as the quest reward popup.
+        //    The chest fades away, the light shines up strongest while the stamp swells and stays behind the stamp.
+        StartCoroutine(UiTween.Run(0.5f, t =>
         {
-            stampRect.anchoredPosition = Vector2.LerpUnclamped(stampStart, Vector2.zero, EaseOutCubic(t));
-            stampRect.localScale = Vector3.one * Mathf.LerpUnclamped(0.45f, 1f, EaseOutBack(t));
-
-            float fade = 1f - Mathf.Clamp01(t / 0.6f);
-            SetAlpha(chestImage, fade);
-            SetAlpha(glowImage, 0.45f * fade);
+            SetAlpha(chestImage, 1f - t);
+            lightImage.rectTransform.anchoredPosition =
+                new Vector2(0f, Mathf.Lerp(ChestOpeningY, StampRiseOffset, UiTween.SmoothStep(t)));
         }));
+        StartCoroutine(UiTween.Run(StampReveal.Duration, t =>
+        {
+            float pulse = Mathf.Sin(t * Mathf.PI); // 0 -> 1 -> 0, in sync with the stamp swelling
+            SetAlpha(lightImage, Mathf.Lerp(LightRestAlpha, 1f, pulse));
+            lightImage.rectTransform.localScale = Vector3.one * (1f + 0.12f * pulse);
+        }));
+        yield return StartCoroutine(StampReveal.Play(stampRect));
         chestImage.gameObject.SetActive(false);
-        stampRect.anchoredPosition = Vector2.zero;
-        stampRect.localScale = Vector3.one;
 
-        // 5. Offer the next step
+        // 5. Offer the next step: two stacked buttons, same as in the quest popup
         state = ChestState.Opened;
-        backButton.gameObject.SetActive(true);
-        ShowActionButton("Stick stamp in passport", GoToAlbum);
-        RectTransform actionRect = actionButton.GetComponent<RectTransform>();
-        yield return StartCoroutine(Tween(0.35f, t => actionRect.localScale = Vector3.one * Mathf.LerpUnclamped(0.8f, 1f, EaseOutBack(t))));
-        actionRect.localScale = Vector3.one;
+        backButton.gameObject.SetActive(false); // "Back to shop" below replaces it
+
+        ShopStamp rewardToShow = lastReward;
+        rewardButtons = RewardButtons.Create(
+            detailView.transform, font,
+            "See in album", () => SeeInAlbum(rewardToShow),
+            "Back to shop", ShowGrid,
+            buttonsMargin);
+        yield return StartCoroutine(RewardButtons.PopIn(rewardButtons));
+    }
+
+    // The chest light: starts a little after the chest opens, then fades in and spreads out a bit slower than a hard flash
+    private IEnumerator LightBurstRoutine()
+    {
+        yield return new WaitForSeconds(LightStartDelay);
+
+        yield return StartCoroutine(UiTween.Run(LightBurstDuration, t =>
+        {
+            float flash = Mathf.Lerp(LightFlashAlpha, LightRestAlpha, UiTween.EaseOutCubic(t));
+            float rise = Mathf.Clamp01(t * 3.5f); // fade-in over the first ~0.3 s
+            SetAlpha(lightImage, flash * rise);
+            lightImage.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, UiTween.EaseOutCubic(t)); // light spreads out
+        }, lightImage));
+    }
+
+    // Replaces the chest name at the top with a two-line text that pops up (grows with a little spring):
+    // "Congrats!" in the first line, "You got a new stamp!" in the second.
+    private IEnumerator PopCongratsText()
+    {
+        nameText.enableAutoSizing = false; // fixed sizes for the two lines
+        nameText.fontSize = 72f;
+        nameText.color = CardColor; // light text on the dark overlay
+        nameText.text = "<b>Congrats!</b>\n<size=60%>You got a new stamp!</size>";
+
+        // Pivot in the middle, so it grows out of its centre (position stays where the name was)
+        RectTransform r = nameText.rectTransform;
+        r.pivot = new Vector2(0.5f, 0.5f);
+        r.sizeDelta = new Vector2(-80f, CongratsHeight);
+        r.anchoredPosition = new Vector2(0f, -130f - CongratsHeight * 0.5f);
+        r.localScale = Vector3.one * 0.6f;
+        SetAlpha(nameText, 0f);
+
+        yield return StartCoroutine(UiTween.Run(0.45f, t =>
+        {
+            r.localScale = Vector3.one * Mathf.LerpUnclamped(0.6f, 1f, UiTween.EaseOutBack(t));
+            SetAlpha(nameText, TextColor.a * Mathf.Clamp01(t * 4f));
+        }, nameText));
+        r.localScale = Vector3.one;
+    }
+
+    // Distance from the bottom of the detail view (= top of the bottom bar) to the reward buttons, chosen so that the
+    // gap above the buttons (to the final stamp) and below them (to the bottom bar) are equal.
+    private float ComputeButtonsMargin()
+    {
+        Canvas.ForceUpdateCanvases();
+        RectTransform detail = (RectTransform)detailView.transform;
+
+        // Where the stamp comes to rest (in detail view space), and where its bottom edge will be after StampReveal
+        float stampCenterY = detail.InverseTransformPoint(chestArea.TransformPoint(new Vector3(0f, StampRiseOffset, 0f))).y;
+        float stampBottom = stampCenterY - stampRect.sizeDelta.y * StampReveal.FinalScale * 0.5f;
+
+        float freeHeight = stampBottom - detail.rect.yMin;                    // between stamp and bottom bar
+        float margin = (freeHeight - RewardButtons.TotalHeight) * 0.5f;       // same gap above and below the buttons
+        // the light button hangs SecondaryDrop below the block, it must still keep MinButtonsMargin from the bottom bar
+        return Mathf.Max(margin, MinButtonsMargin + RewardButtons.SecondaryDrop);
+    }
+
+    // Opens the album on the stamps tab, scrolled to the stamp that just came out of the chest
+    private void SeeInAlbum(ShopStamp reward)
+    {
+        if (DataManager.Instance == null || reward == null) return;
+        DataManager.Instance.OpenAlbumOnStamp(reward.colorHex, reward.path);
     }
 
     private ShopStamp PickReward(ShopChest chest)
@@ -576,23 +1007,8 @@ public class ShopManager : MonoBehaviour
         tint.a = 0f;
         stampImage.color = tint;
 
-        stampRect.anchoredPosition = new Vector2(0f, -60f);
-        stampRect.localScale = Vector3.one * 0.15f;
-    }
-
-    private void GoToAlbum()
-    {
-        DataManager data = DataManager.Instance;
-        if (data != null)
-        {
-            // Same bookkeeping as the bottom menu does when switching tabs
-            data.selectedArea = -1;
-            data.selectedCategory = "";
-            data.selectedPlaceId = "";
-            data.lastScene = data.currentScene;
-            data.currentScene = "Album";
-        }
-        SceneManager.LoadScene("Album");
+        stampRect.anchoredPosition = new Vector2(0f, -40f);
+        stampRect.localScale = Vector3.one * 0.4f;
     }
 
     // ------------------------------------------------------------------------------------------
@@ -607,38 +1023,12 @@ public class ShopManager : MonoBehaviour
 
     private IEnumerator ShakeRoutine(RectTransform target, float amplitude, float duration, int cycles)
     {
-        yield return StartCoroutine(Tween(duration, t =>
+        yield return StartCoroutine(UiTween.Run(duration, t =>
         {
             float decay = 1f - t;
             target.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.PI * 2f * cycles) * amplitude * decay);
         }));
         target.localRotation = Quaternion.identity;
-    }
-
-    private static IEnumerator Tween(float duration, Action<float> apply)
-    {
-        float elapsed = 0f;
-        while (elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-            apply(Mathf.Clamp01(elapsed / duration));
-            yield return null;
-        }
-        apply(1f);
-    }
-
-    private static float EaseOutCubic(float t)
-    {
-        float inv = 1f - t;
-        return 1f - inv * inv * inv;
-    }
-
-    private static float EaseOutBack(float t)
-    {
-        const float c1 = 1.70158f;
-        const float c3 = c1 + 1f;
-        float u = t - 1f;
-        return 1f + c3 * u * u * u + c1 * u * u;
     }
 
     // ------------------------------------------------------------------------------------------
@@ -701,7 +1091,7 @@ public class ShopManager : MonoBehaviour
 
     private static void MakeRounded(Image image)
     {
-        image.sprite = GetRoundedSprite();
+        image.sprite = UiSprites.Rounded();
         image.type = Image.Type.Sliced;
     }
 
@@ -717,39 +1107,6 @@ public class ShopManager : MonoBehaviour
             return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
         }
         return null;
-    }
-
-    /// <summary>White 9-sliced rounded rectangle, generated in code so no extra asset is needed.</summary>
-    private static Sprite GetRoundedSprite()
-    {
-        if (roundedSprite != null) return roundedSprite;
-
-        const int size = 128;
-        const int radius = 48;
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        tex.wrapMode = TextureWrapMode.Clamp;
-        tex.filterMode = FilterMode.Bilinear;
-
-        Color32[] pixels = new Color32[size * size];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float px = x + 0.5f;
-                float py = y + 0.5f;
-                float cx = Mathf.Clamp(px, radius, size - radius);
-                float cy = Mathf.Clamp(py, radius, size - radius);
-                float distance = Vector2.Distance(new Vector2(px, py), new Vector2(cx, cy)) - radius;
-                byte alpha = (byte)(Mathf.Clamp01(0.5f - distance) * 255f);
-                pixels[y * size + x] = new Color32(255, 255, 255, alpha);
-            }
-        }
-        tex.SetPixels32(pixels);
-        tex.Apply();
-
-        roundedSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
-            SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
-        return roundedSprite;
     }
 
     /// <summary>Soft warm radial light used for the "chest opens" burst.</summary>
@@ -770,7 +1127,7 @@ public class ShopManager : MonoBehaviour
             {
                 float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
                 float a = Mathf.Pow(Mathf.Clamp01(1f - d), 2f);
-                pixels[y * size + x] = new Color32(255, 244, 176, (byte)(a * 255f));
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
             }
         }
         tex.SetPixels32(pixels);
