@@ -51,9 +51,11 @@ public class ShopManager : MonoBehaviour
     private const float DeltaDrift = 30f;         // how far it drifts down
     private const float DeltaGap = 6f;            // space between the pill and the "-150"
     private static readonly Color GainColor = new Color32(0x2E, 0x9E, 0x4F, 255); // green for "+"
-    // TODO: Decide how the player gets back from a chest detail view without buying (back button, tap outside, ...).
-    //       The "< Back" button is switched off for now; set this to true to bring it back.
-    private const bool ShowBackButton = false;
+    private const float TitleLeftMargin = 80f;   // "Shop" title: distance from the left edge ...
+    private const float TitleLeftMarginWithBack = 190f; // ... and when the back arrow is shown in front of it
+    private const float BackLeftPadding = 30f;  // distance of the back arrow's touch area from the left screen edge
+    private const float BackAreaWidth = 140f;    // touch area of the back arrow
+    private const float BackIconSize = 70f;      // size of the "<" icon (the drawn arrow is about 2/3 of this)
     private const float LightStartDelay = 0.25f;    // seconds after the chest opens until the light starts
     private const float LightBurstDuration = 0.95f; // how long the light needs to fade in and settle
     private const float BuyIconSize = 64f;          // coin / gem icon inside the buy button
@@ -63,7 +65,9 @@ public class ShopManager : MonoBehaviour
     private const float MinButtonsMargin = 20f; // the reward buttons never get closer than this to the bottom bar
     private const float ChestOpeningY = 110f;     // where the opening of the open chest sits, above the chest centre
     private const float LightFlashAlpha = 1f;     // brightness of the light right when the chest opens
-    private const float LightRestAlpha = 0.85f;   // brightness while the stamp rises
+
+    // Extra light animation while the stamp swells (on top of the chest light). OFF = only the chest light, as before.
+    private const bool ShowStampRevealLight = false;    private const float LightRestAlpha = 0.85f;   // brightness while the stamp rises
     private static readonly Vector2 LightSize = new Vector2(1700f, 1700f); // size of the light: square = round
 
     // Light colour per chest type
@@ -118,6 +122,7 @@ public class ShopManager : MonoBehaviour
     private TextMeshProUGUI nameText;
     private TextMeshProUGUI infoText;
     private Button backButton;
+    private TextMeshProUGUI titleText;         // "Shop" in the header
     private Button actionButton;
     private TextMeshProUGUI actionButtonText;
     private RectTransform buyContent;          // row inside the buy button: "Buy for" + icons + prices
@@ -262,8 +267,27 @@ public class ShopManager : MonoBehaviour
         header.sizeDelta = new Vector2(0f, HeaderHeight);
         header.anchoredPosition = Vector2.zero;
 
-        TextMeshProUGUI title = NewText("Title", header, "Shop", 84f, TextColor, TextAlignmentOptions.Left);
-        Stretch(title.rectTransform, 60f, 0f, 400f, 0f);
+        titleText = NewText("Title", header, "Shop", 84f, TextColor, TextAlignmentOptions.Left);
+        Stretch(titleText.rectTransform, TitleLeftMargin, 0f, 400f, 0f);
+
+        // Back arrow (top left): a plain "<" without a stem. Only visible in the detail view of a chest that is not bought yet.
+        RectTransform back = NewRect("BackButton", header);
+        back.anchorMin = new Vector2(0f, 0f);
+        back.anchorMax = new Vector2(0f, 1f);
+        back.pivot = new Vector2(0f, 0.5f);
+        back.anchoredPosition = new Vector2(BackLeftPadding, 0f);
+        back.sizeDelta = new Vector2(BackAreaWidth, 0f); // generous touch area: full header height
+        Image backTouch = back.gameObject.AddComponent<Image>();
+        backTouch.color = new Color(1f, 1f, 1f, 0f);
+        backButton = back.gameObject.AddComponent<Button>();
+        backButton.targetGraphic = backTouch;
+        backButton.transition = Selectable.Transition.None;
+        backButton.onClick.AddListener(ShowGrid);
+        Image backIcon = NewImage("Icon", back, UiSprites.Chevron(), TextColor);
+        backIcon.raycastTarget = false;
+        backIcon.rectTransform.anchorMin = backIcon.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        backIcon.rectTransform.sizeDelta = new Vector2(BackIconSize, BackIconSize);
+        back.gameObject.SetActive(false);
 
         // Currency display top right: two white pills, each with an icon and a number (no words)
         RectTransform currencies = NewRect("Currencies", header);
@@ -420,20 +444,7 @@ public class ShopManager : MonoBehaviour
         dimOverlay.raycastTarget = false;
         Stretch(dimOverlay.rectTransform, 0f, 0f, 0f, -HeaderHeight); // reaches up over the header, so "Shop" and the balances are dimmed too
 
-        // Back button (top left)
-        RectTransform back = NewRect("BackButton", detail);
-        back.anchorMin = back.anchorMax = new Vector2(0f, 1f);
-        back.pivot = new Vector2(0f, 1f);
-        back.anchoredPosition = new Vector2(40f, -10f);
-        back.sizeDelta = new Vector2(280f, 100f);
-        Image backImage = back.gameObject.AddComponent<Image>();
-        backImage.color = new Color(1f, 1f, 1f, 0f);
-        backButton = back.gameObject.AddComponent<Button>();
-        backButton.targetGraphic = backImage;
-        backButton.transition = Selectable.Transition.None;
-        backButton.onClick.AddListener(ShowGrid);
-        TextMeshProUGUI backText = NewText("Text", back, "< Back", 52f, TextColor, TextAlignmentOptions.Left);
-        Stretch(backText.rectTransform, 20f, 0f, 0f, 0f);
+        // (The back arrow lives in the header, see BuildHeader)
 
         // Chest name
         nameText = NewText("ChestName", detail, "", 72f, TextColor, TextAlignmentOptions.Center);
@@ -522,8 +533,16 @@ public class ShopManager : MonoBehaviour
     {
         detailView.SetActive(false);
         gridView.SetActive(true);
+        SetBackButtonVisible(false); // the arrow lives in the header, so the detail view cannot hide it by itself
         currentChest = null;
         RefreshGold();
+    }
+
+    // Shows or hides the back arrow in the header; the "Shop" title makes room for it
+    private void SetBackButtonVisible(bool visible)
+    {
+        backButton.gameObject.SetActive(visible);
+        titleText.rectTransform.offsetMin = new Vector2(visible ? TitleLeftMarginWithBack : TitleLeftMargin, 0f);
     }
 
     private void ShowDetail(ShopChest chest, bool alreadyBought)
@@ -576,7 +595,7 @@ public class ShopManager : MonoBehaviour
             state = ChestState.NotBought;
             infoText.color = TextColor;
             infoText.text = "Contains 1 random stamp";
-            backButton.gameObject.SetActive(ShowBackButton);
+            SetBackButtonVisible(true);
             ShowActionButton("Buy for", OnBuyPressed);
             ShowBuyPrice(chest);
         }
@@ -591,7 +610,7 @@ public class ShopManager : MonoBehaviour
         infoText.color = CardColor; // light text, because the background gets dark now
         infoText.text = "Press on the chest to open it";
         actionButton.gameObject.SetActive(false);
-        backButton.gameObject.SetActive(false); // the chest is paid for, so the player should open it now
+        SetBackButtonVisible(false); // the chest is paid for, so the player should open it now
 
         // The chest name disappears and the chest moves up a bit towards the middle
         if (chestMoveRoutine != null) StopCoroutine(chestMoveRoutine);
@@ -879,11 +898,9 @@ public class ShopManager : MonoBehaviour
             float e = 1f - (1f - t) * (1f - t); // gentle ease-out
             stampRect.anchoredPosition = new Vector2(0f, Mathf.Lerp(-40f, StampRiseOffset, e));
         }));
-        yield return StartCoroutine(UiTween.Run(0.35f, t =>
-        {
-            stampRect.localScale = Vector3.one * Mathf.Lerp(0.4f, StampReveal.StartScale, UiTween.SmoothStep(t));
-            SetAlpha(stampImage, Mathf.Clamp01(t * 3f));
-        }));
+        // The appearing (tiny + transparent -> clear) is now part of the SAME motion as the reveal below,
+        // so the stamp never stops between "appear" and "grow".
+        SetAlpha(stampImage, 1f); // Play() fades it in from transparent to this colour
 
         // 4. The reveal starts right away (no pause): exactly the same animation as the quest reward popup.
         //    The chest fades away, the light shines up strongest while the stamp swells and stays behind the stamp.
@@ -893,18 +910,21 @@ public class ShopManager : MonoBehaviour
             lightImage.rectTransform.anchoredPosition =
                 new Vector2(0f, Mathf.Lerp(ChestOpeningY, StampRiseOffset, UiTween.SmoothStep(t)));
         }));
-        StartCoroutine(UiTween.Run(StampReveal.Duration, t =>
+        if (ShowStampRevealLight)
         {
-            float pulse = Mathf.Sin(t * Mathf.PI); // 0 -> 1 -> 0, in sync with the stamp swelling
-            SetAlpha(lightImage, Mathf.Lerp(LightRestAlpha, 1f, pulse));
-            lightImage.rectTransform.localScale = Vector3.one * (1f + 0.12f * pulse);
-        }));
-        yield return StartCoroutine(StampReveal.Play(stampRect));
+            StartCoroutine(UiTween.Run(StampReveal.Duration, t =>
+            {
+                float pulse = Mathf.Sin(t * Mathf.PI); // 0 -> 1 -> 0, in sync with the stamp swelling
+                SetAlpha(lightImage, Mathf.Lerp(LightRestAlpha, 1f, pulse));
+                lightImage.rectTransform.localScale = Vector3.one * (1f + 0.12f * pulse);
+            }));
+        }
+        yield return StartCoroutine(StampReveal.Play(stampRect, stampImage, StampReveal.SpawnScale));
         chestImage.gameObject.SetActive(false);
 
         // 5. Offer the next step: two stacked buttons, same as in the quest popup
         state = ChestState.Opened;
-        backButton.gameObject.SetActive(false); // "Back to shop" below replaces it
+        SetBackButtonVisible(false); // "Back to shop" below replaces it
 
         ShopStamp rewardToShow = lastReward;
         rewardButtons = RewardButtons.Create(

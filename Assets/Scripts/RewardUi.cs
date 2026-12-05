@@ -89,6 +89,117 @@ public static class UiSprites
             SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
         return rounded;
     }
+
+    private static Sprite chevron;
+
+    /// <summary>White "&lt;" (two strokes meeting in a point, no line through the middle) with rounded ends, pointing left.</summary>
+    public static Sprite Chevron()
+    {
+        if (chevron != null) return chevron;
+
+        const int size = 128;
+        const float half = 9f; // half of the stroke thickness
+        Vector2 tip = new Vector2(40f, 64f);
+        Vector2 top = new Vector2(88f, 18f);
+        Vector2 bottom = new Vector2(88f, 110f);
+
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        Color32[] pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+                float d = Mathf.Min(DistanceToSegment(p, tip, top), DistanceToSegment(p, tip, bottom));
+                byte alpha = (byte)(Mathf.Clamp01(half - d + 0.5f) * 255f); // soft 1px edge
+                pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+
+        chevron = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        return chevron;
+    }
+
+    private static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+        return Vector2.Distance(p, a + ab * t);
+    }
+
+    private static Sprite glow;
+
+    /// <summary>Soft warm radial light (bright in the middle, fading to transparent at the edge).</summary>
+    public static Sprite Glow()
+    {
+        if (glow != null) return glow;
+
+        const int size = 128;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        Color32[] pixels = new Color32[size * size];
+        float half = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half)) / half;
+                float a = Mathf.Pow(Mathf.Clamp01(1f - d), 2f);
+                pixels[y * size + x] = new Color32(255, 244, 176, (byte)(a * 255f));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+
+        glow = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        return glow;
+    }
+}
+
+/// <summary>
+/// Where things sit on the "new stamp" page. The numbers copy the layout of the shop's chest page
+/// (shop area starts above the bottom bar, header on top, stamp in the middle of the chest area),
+/// so the quest reward pop-up looks exactly like the page after opening a chest.
+/// All heights are measured from the bottom of the screen in canvas units.
+/// </summary>
+public static class RewardLayout
+{
+    public const float BottomBarFraction = 0.08f; // the shop area starts above the bottom bar
+    public const float HeaderHeight = 150f;       // shop header (title + balances)
+    public const float StampAreaAnchor = 0.48f;   // chest area centre, as a fraction of the shop detail height
+    public const float StampRiseOffset = 130f;    // the stamp rests this far above the chest area centre
+    public const float CongratsTop = 130f;        // "Congrats!" starts this far below the header
+    public const float CongratsHeight = 190f;     // two lines
+    public const float MinButtonsMargin = 20f;    // buttons never closer than this to the bottom bar
+
+    public const float LightSize = 1700f;
+    public const float LightRestAlpha = 0.85f;
+    public const float LightLead = 0.6f; // seconds the light shines alone before the stamp appears (quest page)
+    public static readonly Color LightColor = new Color(1f, 0.82f, 0.35f, 1f);
+    public static readonly Color TextColor = new Color32(0xFF, 0xFC, 0xF9, 255); // light text on the dark overlay
+
+    /// <summary>Height of the stamp centre above the bottom of the screen.</summary>
+    public static float StampCenterY(float screenHeight)
+    {
+        float detailHeight = screenHeight * (1f - BottomBarFraction) - HeaderHeight;
+        return screenHeight * BottomBarFraction + StampAreaAnchor * detailHeight + StampRiseOffset;
+    }
+
+    /// <summary>Distance from the bottom of the screen to the buttons: equal gaps above (stamp) and below (bottom bar).</summary>
+    public static float ButtonsMargin(float screenHeight, float stampBaseSize)
+    {
+        float bottomBar = screenHeight * BottomBarFraction;
+        float stampBottom = StampCenterY(screenHeight) - stampBaseSize * StampReveal.FinalScale * 0.5f;
+        float gap = (stampBottom - bottomBar - RewardButtons.TotalHeight) * 0.5f;
+        return bottomBar + Mathf.Max(gap, MinButtonsMargin + RewardButtons.SecondaryDrop);
+    }
 }
 
 /// <summary>
@@ -100,32 +211,73 @@ public static class StampReveal
 {
     // Scales relative to the stamp's own size (StampPrefab is 300 x 300 px)
     public const float StartScale = 1f;   // 300 px
-    public const float PeakScale = 3f;    // 900 px
+    public const float SpawnScale = 0.15f; // where the stamp starts when it appears (tiny, transparent) in both shop and quest page
+    public const float PeakScale = 2.75f; // 825 px
     public const float FinalScale = 2.3f; // 690 px
 
     /// <summary>Total length of the reveal in seconds.</summary>
-    public const float Duration = 1.2f;
+    public const float Duration = 1.05f;
+
+    /// <summary>Stamp scale at progress t (0..1). Used by the stamp itself and by effects that must stay in sync with it.</summary>
+    public static float ScaleAt(float t, float fromScale = StartScale)
+    {
+        // Two smooth halves that meet at the peak (speed is zero there, so it feels like a natural "pop", not a stall):
+        //   0 .. PeakAt : grows from fromScale up to PeakScale (really reaches it)
+        //   PeakAt .. 1 : settles back down to FinalScale
+        // Growth: ease-OUT = shoots up fast, then brakes right before the peak (that is the "pop" feeling).
+        // Settling: ease-in-out, starts from speed zero at the peak, so there is no jerk.
+        if (t < PeakAt)
+            return Mathf.Lerp(fromScale, PeakScale, UiTween.EaseOutCubic(t / PeakAt));
+        return Mathf.Lerp(PeakScale, FinalScale, UiTween.SmoothStep((t - PeakAt) / (1f - PeakAt)));
+    }
+
+    /// <summary>Progress (0..1) at which the stamp is at its biggest. Smaller = faster, snappier pop; bigger = slower growth.</summary>
+    public const float PeakAt = 0.4f;
+
+    /// <summary>Progress (0..1) at which the stamp is biggest, for a reveal that starts at fromScale. Found by scanning the curve, so it follows any tweak of the numbers above.</summary>
+    public static float PeakTimeFor(float fromScale)
+    {
+        float bestT = 0f, best = 0f;
+        for (int i = 0; i <= 200; i++)
+        {
+            float t = i / 200f;
+            float s = ScaleAt(t, fromScale);
+            if (s > best) { best = s; bestT = t; }
+        }
+        return bestT;
+    }
+
+    /// <summary>Peak time of the normal reveal (starting at StartScale).</summary>
+    public static readonly float PeakTime = PeakTimeFor(StartScale);
 
     /// <summary>
     /// ONE continuous motion: a smooth move from the start to the final size, plus a swell that
     /// reaches the peak in the middle and eases back down. No stop between "grow" and "settle",
     /// so the speed never jumps (that was what made the old version look stiff).
     /// </summary>
-    public static IEnumerator Play(Transform stamp)
+    /// <param name="fadeIn">Optional: image that fades from transparent to its own colour during the first part of the motion.</param>
+    /// <param name="fromScale">Scale at the very start (smaller than StartScale = grows out of a small, transparent stamp).</param>
+    public static IEnumerator Play(Transform stamp, Image fadeIn = null, float fromScale = StartScale)
     {
         if (stamp == null) yield break;
-        stamp.localScale = Vector3.one * StartScale;
+        stamp.localScale = Vector3.one * fromScale;
 
-        float swell = PeakScale - FinalScale; // how far the stamp swells beyond its final size
+        Color target = fadeIn != null ? fadeIn.color : Color.white;
+        if (fadeIn != null) fadeIn.color = new Color(target.r, target.g, target.b, 0f);
 
         IEnumerator motion = UiTween.Run(Duration, t =>
         {
-            float baseScale = Mathf.Lerp(StartScale, FinalScale, UiTween.SmoothStep(t));
-            float bump = Mathf.Sin(t * Mathf.PI);          // 0 -> 1 -> 0, smooth
-            stamp.localScale = Vector3.one * (baseScale + swell * bump * bump * (1f - 0.35f * t));
+            stamp.localScale = Vector3.one * ScaleAt(t, fromScale);
+            if (fadeIn != null)
+            {
+                // Clear after about the first quarter, while it is already growing (one motion, no separate steps)
+                float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.25f));
+                fadeIn.color = new Color(target.r, target.g, target.b, target.a * a);
+            }
         }, stamp);
         while (motion.MoveNext()) yield return motion.Current;
         if (stamp == null) yield break;
+        if (fadeIn != null) fadeIn.color = target;
 
         stamp.localScale = Vector3.one * FinalScale;
     }
@@ -149,6 +301,9 @@ public static class RewardButtons
 
     /// <summary>How far the light button ("Back to shop" / "Continue") is moved down. The red button stays where it is.</summary>
     public const float SecondaryDrop = 25f;
+
+    /// <summary>Height of the red primary button.</summary>
+    public const float PrimaryButtonHeight = PrimaryHeight;
 
     /// <summary>Height of the container when both buttons are shown.</summary>
     public const float TotalHeight = PrimaryHeight + Gap + SecondaryHeight;

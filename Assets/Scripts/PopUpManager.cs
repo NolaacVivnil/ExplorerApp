@@ -194,6 +194,7 @@ public class PopUpManager : MonoBehaviour
             yield return StartCoroutine(ShowPopupRoutine(popupQueue.Dequeue()));
         }
 
+        if (rewardDim != null) Destroy(rewardDim); // last stamp is closed: remove the shared overlay
         isShowingPopup = false;
     }
 
@@ -294,13 +295,9 @@ public class PopUpManager : MonoBehaviour
 
         if (request.type == PopupType.StampReward)
         {
-            // New stamp: same reveal as the chest in the shop, then two buttons instead of "Click anywhere".
-            yield return StartCoroutine(StampReveal.Play(content.transform));
-
-            if (PopUp != null)
-            {
-                ShowRewardButtons(PopUp, request);
-            }
+            // New stamp: the same page as after opening a chest in the shop
+            // (dark overlay, "Congrats!" on top, golden light, same stamp reveal, same buttons).
+            yield return StartCoroutine(PlayStampRewardPage(PopUp, content, request));
         }
         else
         {
@@ -320,9 +317,158 @@ public class PopUpManager : MonoBehaviour
             Destroy(photoTexture);
     }
 
+    // The "new stamp" page for a quest reward. Looks and moves like the chest page in the shop:
+    //  - the old background image is replaced by the dark overlay (same as behind a stamp in the album)
+    //  - "Congrats! / You got a new stamp!" pops up at the top (replaces "NEW STAMP UNLOCKED!")
+    //  - a golden light shines behind the stamp and pulses while the stamp swells
+    //  - the stamp rests where it rests in the shop, then the two buttons appear where they are in the shop
+    private IEnumerator PlayStampRewardPage(GameObject popUp, GameObject content, PopupRequest request)
+    {
+        Canvas.ForceUpdateCanvases();
+        RectTransform popRect = (RectTransform)popUp.transform;
+        RectTransform stampRect = content.GetComponent<RectTransform>();
+        float screenHeight = popRect.rect.height;
+
+        // 1. Stamp at the same place as on the shop page
+        stampRect.anchoredPosition = new Vector2(0f, RewardLayout.StampCenterY(screenHeight) - screenHeight * 0.5f);
+
+        // 2. Dark overlay instead of the old background image (fades in)
+        // The dark overlay is NOT part of the single popup: it lives behind the whole chain of stamps, fades in only once
+        // and stays until the last stamp is closed. So it cannot flash bright between two stamps.
+        Image background = popUp.GetComponent<Image>();
+        if (background != null)
+        {
+            background.sprite = null;
+            background.color = new Color(0f, 0f, 0f, 0f); // invisible, but still catches taps outside the buttons
+        }
+        EnsureRewardDim(popUp);
+
+        // 3. Golden light behind the stamp (drawn below the stamp, above the overlay)
+        GameObject lightObject = new GameObject("Light", typeof(RectTransform), typeof(Image));
+        lightObject.layer = LayerMask.NameToLayer("UI");
+        RectTransform lightRect = lightObject.GetComponent<RectTransform>();
+        lightRect.SetParent(popUp.transform, false);
+        lightRect.anchorMin = lightRect.anchorMax = new Vector2(0.5f, 0.5f);
+        lightRect.sizeDelta = new Vector2(RewardLayout.LightSize, RewardLayout.LightSize);
+        lightRect.anchoredPosition = stampRect.anchoredPosition;
+        Image light = lightObject.GetComponent<Image>();
+        light.sprite = UiSprites.Glow();
+        light.raycastTarget = false;
+        Color lightColor = RewardLayout.LightColor;
+        light.color = new Color(lightColor.r, lightColor.g, lightColor.b, 0f);
+        lightObject.transform.SetAsFirstSibling();
+
+        // The light reads the REAL stamp size every frame, so its peak is exactly the stamp's peak:
+        // 0 while the stamp is small/final, 1 at the biggest swell (same idea as binding a UI value to a state in Compose).
+        // Phase 1 (stamp grows to its peak): the light spreads from small to full size and gets brighter.
+        // Phase 2 (stamp settles): the light keeps its full size and only calms down to the resting brightness.
+        // The light comes FIRST: it starts spreading right away, the stamp only appears LightLead seconds later.
+        // (Like in other loot boxes: light first, then the reward.) The timeline of the light covers lead + stamp reveal.
+        const float StartLightScale = 0.25f;
+        float lead = RewardLayout.LightLead;
+        float total = lead + StampReveal.Duration;
+        float peakAbs = lead + StampReveal.PeakTimeFor(StampReveal.SpawnScale) * StampReveal.Duration; // moment the stamp is biggest, in seconds
+        content.SetActive(false); // hidden until the light has built up
+
+        StartCoroutine(UiTween.Run(total, t =>
+        {
+            float seconds = t * total;
+            // 0 -> 1 exactly when the stamp is biggest, then stays 1 (the light never shrinks)
+            float spread = Mathf.Clamp01(seconds / peakAbs);
+            float size = Mathf.Lerp(StartLightScale, 1f, UiTween.SmoothStep(spread));
+
+            float alpha;
+            if (seconds <= peakAbs)
+            {
+                alpha = UiTween.SmoothStep(spread); // brighter while spreading
+            }
+            else
+            {
+                float after = Mathf.Clamp01((seconds - peakAbs) / (total - peakAbs));
+                alpha = Mathf.Lerp(1f, RewardLayout.LightRestAlpha, UiTween.SmoothStep(after)); // calm down to resting brightness
+            }
+            light.color = new Color(lightColor.r, lightColor.g, lightColor.b, alpha);
+            lightRect.localScale = Vector3.one * size;
+        }, lightObject));
+
+        yield return new WaitForSeconds(lead);
+        if (popUp == null) yield break;
+        content.SetActive(true);
+
+        // 4. "Congrats!" instead of "NEW STAMP UNLOCKED!" (appears together with the stamp)
+        StartCoroutine(PopCongratsTitle(popUp));
+
+        // 5. Same stamp reveal as the chest
+        yield return StartCoroutine(StampReveal.Play(content.transform, content.GetComponent<Image>(), StampReveal.SpawnScale));
+
+        if (popUp != null)
+        {
+            ShowRewardButtons(popUp, request, RewardLayout.ButtonsMargin(screenHeight, stampRect.rect.height));
+        }
+    }
+
+    private GameObject rewardDim; // shared dark overlay behind a chain of stamp reward popups
+
+    // Creates the shared overlay right behind the given popup (only if it does not exist yet) and fades it in.
+    private void EnsureRewardDim(GameObject popUp)
+    {
+        if (rewardDim != null) return; // a previous stamp of this chain already made it: stay dark, no new fade
+
+        rewardDim = new GameObject("RewardDim", typeof(RectTransform), typeof(Image));
+        rewardDim.layer = LayerMask.NameToLayer("UI");
+        RectTransform rect = rewardDim.GetComponent<RectTransform>();
+        rect.SetParent(popUp.transform.parent, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        rect.SetSiblingIndex(popUp.transform.GetSiblingIndex()); // directly below the popup
+
+        Image image = rewardDim.GetComponent<Image>();
+        image.raycastTarget = false;
+        Color dim = ViewerBackgroundColor;
+        image.color = new Color(dim.r, dim.g, dim.b, 0f);
+        StartCoroutine(UiTween.Run(0.35f, t => image.color = new Color(dim.r, dim.g, dim.b, dim.a * t), rewardDim));
+    }
+
+    // Replaces the popup's title with the two-line "Congrats!" text of the shop page; it grows in with a little spring.
+    private IEnumerator PopCongratsTitle(GameObject popUp)
+    {
+        Transform textTransform = FindDescendant(popUp.transform, "Text");
+        TMP_Text title = textTransform != null ? textTransform.GetComponentInChildren<TMP_Text>(true) : null;
+        if (title == null)
+        {
+            Debug.LogWarning("PopUpManager: No child named 'Text' with a TMP component found in PopUpPrefab.");
+            yield break;
+        }
+
+        title.enableAutoSizing = false;
+        title.fontSize = 72f;
+        title.alignment = TextAlignmentOptions.Center;
+        title.text = "<b>Congrats!</b>\n<size=60%>You got a new stamp!</size>";
+
+        // Same spot as in the shop: below the header area, centred in its own box so it grows out of its middle
+        RectTransform r = title.rectTransform;
+        r.anchorMin = new Vector2(0f, 1f);
+        r.anchorMax = new Vector2(1f, 1f);
+        r.pivot = new Vector2(0.5f, 0.5f);
+        r.sizeDelta = new Vector2(-80f, RewardLayout.CongratsHeight);
+        r.anchoredPosition = new Vector2(0f, -(RewardLayout.HeaderHeight + RewardLayout.CongratsTop + RewardLayout.CongratsHeight * 0.5f));
+        r.localScale = Vector3.one * 0.6f;
+
+        Color textColor = RewardLayout.TextColor;
+        title.color = new Color(textColor.r, textColor.g, textColor.b, 0f);
+
+        yield return StartCoroutine(UiTween.Run(0.45f, t =>
+        {
+            r.localScale = Vector3.one * Mathf.LerpUnclamped(0.6f, 1f, UiTween.EaseOutBack(t));
+            title.color = new Color(textColor.r, textColor.g, textColor.b, Mathf.Clamp01(t * 4f));
+        }, title));
+        r.localScale = Vector3.one;
+    }
+
     // Buttons under a new stamp: "See in album" (opens the album on this stamp) and "Continue" (closes the popup).
     // Tapping outside the buttons still closes the popup, because the popup itself is a Button.
-    private void ShowRewardButtons(GameObject popUp, PopupRequest request)
+    private void ShowRewardButtons(GameObject popUp, PopupRequest request, float bottomMargin)
     {
         // Reuse the popup's own font, so the buttons look like the rest of the popup.
         TMP_Text anyText = popUp.GetComponentInChildren<TMP_Text>(true);
@@ -346,7 +492,9 @@ public class PopUpManager : MonoBehaviour
         RectTransform buttons;
         if (moreStampsFollow)
         {
-            buttons = RewardButtons.Create(popUp.transform, font, "Next", closePopup, null, null, 110f);
+            // A single button sits where the red "See in album" button would be (the block is shorter, so lift it)
+            buttons = RewardButtons.Create(popUp.transform, font, "Next", closePopup, null, null,
+                bottomMargin + RewardButtons.TotalHeight - RewardButtons.PrimaryButtonHeight);
         }
         else
         {
@@ -361,7 +509,7 @@ public class PopUpManager : MonoBehaviour
                     }
                 },
                 "Continue", closePopup,
-                110f);
+                bottomMargin);
         }
 
         StartCoroutine(RewardButtons.PopIn(buttons));
