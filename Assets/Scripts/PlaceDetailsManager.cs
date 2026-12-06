@@ -62,6 +62,7 @@ public class PlaceDetailsManager : MonoBehaviour
     private const float RowSpacing = 20f;           // ... and the same width (they share the row equally)
     private const float ContainerSpacing = 60f;     // vertical gap between name, chips, pills and the info card (was 40)
     private const float InfoCardRadius = 44f;
+    private const float CompletedButtonTint = 0.22f;  // how green the "Completed" button is (0 = cream, 1 = full green)
     private const float StartDrop = 75f;            // start button moves this much further down
     private const float SegmentHeight = 18f;
 
@@ -102,11 +103,14 @@ public class PlaceDetailsManager : MonoBehaviour
         }
 
         // Order under the picture: "Rewards" + pills, description card, "Progress" + progress card
-        RectTransform descriptionCard = NewWhiteCard("DescriptionCard", parent, 40, 36);
+        // One big, lightly white see-through panel holds rewards, description and progress
+        RectTransform panel = NewPanel(parent);
+        RectTransform descriptionCard = NewWhiteCard("DescriptionCard", parent, 40, 44); // description + progress in ONE white card, outside the see-through panel
+        descriptionCard.GetComponent<VerticalLayoutGroup>().spacing = 50f; // more space between the description and the progress row
         if (descriptionText != null) descriptionText.transform.SetParent(descriptionCard, false); // moves into its card
 
         // each block = a small group: grey heading + content, close together (the gap BETWEEN groups stays large)
-        RectTransform rewardsSection = NewSection(parent, "RewardsSection");
+        RectTransform rewardsSection = NewSection(panel, "RewardsSection");
         NewSectionHeading(font, rewardsSection, "Rewards");
         rewards.SetParent(rewardsSection, false);
 
@@ -119,13 +123,10 @@ public class PlaceDetailsManager : MonoBehaviour
         CountTask(currentPlace.tasks.reward != null && currentPlace.tasks.reward.reward != null,
             currentPlace.tasks.reward != null && currentPlace.tasks.reward.completed, ref total, ref done);
 
-        RectTransform progressSection = null;
         RectTransform progressCard = null;
         if (total > 0)
         {
-            progressSection = NewSection(parent, "ProgressSection");
-            NewSectionHeading(font, progressSection, "Progress");
-            progressCard = NewWhiteCard("ProgressCard", progressSection, 40, 30);
+            progressCard = descriptionCard; // the progress row goes into the same white card (no heading: the word "Progress" stands in the row)
 
             RectTransform progress = UiKit.NewRect("TaskProgress", progressCard);
             HorizontalLayoutGroup progressLayout = progress.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -138,7 +139,7 @@ public class PlaceDetailsManager : MonoBehaviour
             LayoutElement progressSize = progress.gameObject.AddComponent<LayoutElement>();
             progressSize.preferredHeight = 56f;
 
-            TextMeshProUGUI label = UiKit.NewText(font, "Label", progress, done + "/" + total + " tasks", 36f, UiKit.TextColor, TextAlignmentOptions.MidlineLeft); // Midline: really centred in the row (plain "Left" = top-aligned in TMP)
+            TextMeshProUGUI label = UiKit.NewText(font, "Label", progress, "Progress", 36f, UiKit.TextColor, TextAlignmentOptions.MidlineLeft); // Midline: really centred in the row (plain "Left" = top-aligned in TMP)
             label.fontStyle = FontStyles.Bold;
             label.rectTransform.sizeDelta = new Vector2(0f, 56f);
             label.margin = new Vector4(0f, 0f, 14f, 0f);
@@ -158,10 +159,31 @@ public class PlaceDetailsManager : MonoBehaviour
         }
 
         // Put everything into the final order (the pieces were created one after the other, not in this order)
-        int index = insertAt - 1; // where the rewards row was inserted first
-        rewardsSection.SetSiblingIndex(index++);
-        descriptionCard.SetSiblingIndex(index++);
-        if (progressSection != null) progressSection.SetSiblingIndex(index++);
+        descriptionCard.SetSiblingIndex(insertAt - 1); // white card (description + progress) first ...
+        panel.SetSiblingIndex(insertAt);                // ... then the see-through area with the rewards
+    }
+
+    // Big see-through white area behind the three blocks
+    private const float PanelAlpha = 0.35f;
+    private const float PanelRadius = 60f;
+    private static RectTransform NewPanel(Transform parent)
+    {
+        RectTransform panel = UiKit.NewRect("InfoPanel", parent);
+        Image image = panel.gameObject.AddComponent<Image>();
+        UiKit.MakeRounded(image);
+        image.pixelsPerUnitMultiplier = 48f / PanelRadius;
+        image.color = new Color(1f, 1f, 1f, PanelAlpha);
+        image.raycastTarget = false;
+        UiKit.AddCardShadow(panel.gameObject); // same soft shadow as the other cards (barely visible through the see-through fill)
+        VerticalLayoutGroup layout = panel.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.padding = new RectOffset(30, 30, 36, 36);
+        layout.spacing = 44f;
+        layout.childAlignment = TextAnchor.UpperLeft;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+        return panel;
     }
 
     // White rounded card with shadow; its content stacks vertically
@@ -338,8 +360,8 @@ public class PlaceDetailsManager : MonoBehaviour
     private RectTransform tileRect;
     private const float HeroSideMargin = 50f;      // name + chips on the picture: same side margin as everywhere
     private const float HeroBottomGap = 36f;       // distance from the white tile
-    private const float HeroFadeHeight = 700f;     // how far the dark gradient reaches up the picture
-    private const float HeroFadeStrength = 0.92f;
+    private const float HeroFadeHeight = 950f;     // how far the dark gradient reaches up the picture
+    private const float HeroFadeStrength = 1f;
 
     // Name (white) and category chips sit ON the picture, bottom left, over a dark gradient (like the banner of the place list).
     // The white tile below then has room for rewards, progress and description.
@@ -383,7 +405,8 @@ public class PlaceDetailsManager : MonoBehaviour
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         nameText.transform.SetParent(hero, false);
-        categoryContainer.SetParent(hero, false);
+        // The category chips (e.g. "Must-See") stay in the beige tile, at the very top: the title can sit lower on the picture
+        if (categoryContainer.parent != null) categoryContainer.SetSiblingIndex(0);
         nameText.color = Color.white;
     }
 
@@ -421,6 +444,18 @@ public class PlaceDetailsManager : MonoBehaviour
         pictureRect.offsetMin = new Vector2(pictureRect.offsetMin.x, 0f);
         pictureRect.offsetMax = new Vector2(pictureRect.offsetMax.x, 0f);
         pictureRoot = maskRect;
+
+        // The little triangles next to the rounded corners of the tile: black (instead of showing the picture).
+        // The black strip is a child of the mask, so it is cut to the same shape: it only shows OUTSIDE the tile's corners.
+        RectTransform corners = UiKit.NewRect("CornerBlack", maskRect);
+        corners.anchorMin = new Vector2(0f, 0f);
+        corners.anchorMax = new Vector2(1f, 0f);
+        corners.pivot = new Vector2(0.5f, 0f);
+        corners.anchoredPosition = Vector2.zero;
+        corners.sizeDelta = new Vector2(0f, TileCornerRadius);
+        Image cornersImage = corners.gameObject.AddComponent<Image>();
+        cornersImage.color = Color.black;
+        cornersImage.raycastTarget = false;
     }
 
     private static Sprite pictureMaskSprite;
@@ -720,24 +755,18 @@ public class PlaceDetailsManager : MonoBehaviour
                 btnText.color = UiKit.CardColor;
             }
 
-            // Check if the place is completed
+            // Main action = brand red (same as the buy button in the shop)
+            if (btnBackgroundImage != null) btnBackgroundImage.enabled = false;
+            if (btnImage != null) btnImage.color = UiKit.RedColor;
+
+            // Completed: still tappable (view the route), so a calm light green "done" state instead of red
             if (currentPlace.completed) {
                 if (btnText != null) {
                     btnText.text = "Completed";
-                    if (ColorUtility.TryParseHtmlString("#14110F", out Color newColor))
-                    {
-                        btnText.color = newColor;
-                    }
+                    btnText.color = Color.white;
                 }
-                if (btnImage != null) {
-                    if (ColorUtility.TryParseHtmlString("#14110F", out Color newColor))
-                    {
-                        btnImage.color = newColor;
-                    }
-                }
-                if (btnBackgroundImage != null) {
-                    btnBackgroundImage.enabled = true;
-                }
+                if (btnImage != null)
+                    btnImage.color = BoarTrail.DoneGreen; // the app green with a light white veil, like the done circles on the route
             }
         }
 
