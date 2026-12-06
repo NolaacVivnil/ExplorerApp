@@ -143,6 +143,84 @@ public static class UiSprites
         return ring;
     }
 
+    private static Sprite tailTriangle;
+
+    /// <summary>
+    /// Speech-bubble tail like WhatsApp: a right triangle, the tip is the top-left corner,
+    /// the top edge is flat (so it sits flush on the top edge of the bubble).
+    /// </summary>
+    public static Sprite TailTriangle()
+    {
+        if (tailTriangle != null) return tailTriangle;
+
+        const int size = 64;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        Color32[] pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                // filled where the point lies above/right of the line from the top-left tip (0,size) to (size,0)
+                float d = ((x + 0.5f) + (y + 0.5f) - size) / 1.41421f; // distance to that line, > 0 = filled side
+                float alpha = Mathf.Clamp01(d + 0.5f);
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+
+        tailTriangle = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        return tailTriangle;
+    }
+
+    private static Sprite roundedRing;
+    private static float roundedRingRadius, roundedRingStroke;
+
+    /// <summary>
+    /// White outline of a rounded square (no fill), for borders around round-cornered images.
+    /// Both values are fractions of the width: radius 0.5 = a full circle, stroke 0.012 = a thin line.
+    /// </summary>
+    public static Sprite RoundedRing(float radiusFraction, float strokeFraction)
+    {
+        if (roundedRing != null && Mathf.Approximately(roundedRingRadius, radiusFraction) && Mathf.Approximately(roundedRingStroke, strokeFraction))
+            return roundedRing;
+
+        const int size = 256;
+        float half = size * 0.5f;
+        float radius = Mathf.Clamp(radiusFraction, 0.01f, 0.5f) * size;
+        float stroke = strokeFraction * size;
+
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        Color32[] pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                // distance to the edge of a rounded box: < 0 inside, 0 on the edge
+                float qx = Mathf.Abs(x + 0.5f - half) - (half - radius);
+                float qy = Mathf.Abs(y + 0.5f - half) - (half - radius);
+                float outside = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude;
+                float d = outside + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
+
+                float alpha = Mathf.Clamp01(0.5f - d) * Mathf.Clamp01(d + stroke + 0.5f); // soft outer edge, cut out the inside
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+
+        roundedRing = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        roundedRingRadius = radiusFraction;
+        roundedRingStroke = strokeFraction;
+        return roundedRing;
+    }
+
     // strokeFraction 0 = filled disc, otherwise a ring with this stroke width (as a fraction of the diameter)
     private static Sprite CircleSprite(float strokeFraction)
     {

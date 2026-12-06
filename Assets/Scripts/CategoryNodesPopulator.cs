@@ -16,6 +16,29 @@ public class CategoryNodesPopulator : MonoBehaviour
         PopulateCategories();
     }
 
+    // The category images have rounded corners (radius 150 on a 350 big node, see the prefab): 150 / 350 of the width
+    private const float BorderCornerRadius = 150f / 350f;
+    private const float BorderThickness = 0.025f;   // 2.5 % of the width (about 9 units on a 350 big node), still a thin line on a phone
+
+    // Thin white outline on top of the image: its own child with a hollow rounded square, so the prefab stays untouched.
+    public static void AddWhiteBorder(GameObject node)
+    {
+        GameObject border = new GameObject("WhiteBorder", typeof(RectTransform), typeof(Image));
+        border.layer = node.layer;
+        RectTransform rect = border.GetComponent<RectTransform>();
+        rect.SetParent(node.transform, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        // slightly larger than the image, so no dark image edge peeks out behind the white line
+        rect.offsetMin = new Vector2(-2f, -2f);
+        rect.offsetMax = new Vector2(2f, 2f);
+
+        Image image = border.GetComponent<Image>();
+        image.sprite = UiSprites.RoundedRing(BorderCornerRadius, BorderThickness);
+        image.color = Color.white;
+        image.raycastTarget = false; // taps go to the button as before
+    }
+
     void PopulateCategories()
     {
         if (DataManager.Instance == null || DataManager.Instance.placeDatabase == null)
@@ -44,6 +67,7 @@ public class CategoryNodesPopulator : MonoBehaviour
             
             // Name button accordingly
             node.name = category;
+            AddWhiteBorder(node);
 
             // Set Text
             TMP_Text categoryText = node.GetComponentInChildren<TMP_Text>();
@@ -96,6 +120,7 @@ public class CategoryNodesPopulator : MonoBehaviour
         // 4. Populate container with one more custom button: "WHAT'S NEARBY?"
         GameObject nearbyNode = Instantiate(categoryNodePrefab, nodesVerticalContainer);
         nearbyNode.name = "WHAT'S NEARBY?";
+        AddWhiteBorder(nearbyNode);
 
         TMP_Text nearbyText = nearbyNode.GetComponentInChildren<TMP_Text>();
         if (nearbyText != null)

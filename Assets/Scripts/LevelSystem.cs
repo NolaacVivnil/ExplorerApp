@@ -23,6 +23,27 @@ public static class LevelSystem
     private const int GemsBase = 1;       // gems = 1 + new level / 3  (level 2: 1, level 5: 2, level 10: 4)
     private const int LevelsPerExtraGem = 3;
 
+    // Extra gold / gems that come out of the quest chest (random)
+    private const int ChestGoldMin = 50;
+    private const int ChestGoldMax = 75;     // inclusive
+    private const float ChestTwoGemsChance = 0.25f;  // 2 gems: 1/4
+    private const float ChestOneGemChance = 0.5f;    // 1 gem:  1/2   (0 gems: the remaining 1/4)
+
+    /// <summary>Random gold from the quest chest: 50 to 75.</summary>
+    public static int RollChestGold()
+    {
+        return Random.Range(ChestGoldMin, ChestGoldMax + 1);
+    }
+
+    /// <summary>Random gems from the quest chest: 0 (1/4), 1 (1/2) or 2 (1/4).</summary>
+    public static int RollChestGems()
+    {
+        float roll = Random.value;
+        if (roll < ChestTwoGemsChance) return 2;
+        if (roll < ChestTwoGemsChance + ChestOneGemChance) return 1;
+        return 0;
+    }
+
     /// <summary>XP the player needs to collect on <paramref name="level"/> to reach the next one.</summary>
     public static int XpForNextLevel(int level)
     {

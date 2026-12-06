@@ -25,22 +25,24 @@ public class QuestCompleteScreen : MonoBehaviour
 
     // Part 1: check mark + title sit in the middle of the screen ...
     private const float BadgeCenterStart = 830f;
-    private const float TitleTopStart = 1085f;
+    private const float TitleTopStart = 1050f;
     // ... then they move up and the badge gets smaller, to make room for the level
     private const float BadgeCenterEnd = 400f;
     private const float BadgeEndScale = 0.68f;
-    private const float TitleTopEnd = 640f;
-    private const float TitleHeight = 140f;
+    private const float TitleTopEnd = 570f;
+    private const float TitleHeight = 240f;
+    private const float IntroTop = 830f;          // the fixed text above the XP
+    private const float IntroHeight = 120f;
     // Part 2: "+200 XP" appears big in the middle, then gets smaller and moves up to its final place
-    private const float XpTop = 880f;
-    private const float XpHeight = 290f;
-    private const float XpStartScale = 1.35f;
-    private const float XpEndScale = 0.9f;      // final size (a bit smaller than the design size)
+    private const float XpTop = 925f;
+    private const float XpHeight = 150f;
+    private const float XpStartScale = 1.3f;
+    private const float XpEndScale = 0.85f;      // final size (a bit smaller than the design size)
     private const float XpStartDrop = 0f;         // how far below its final place it starts
-    private const float LevelCardTop = 1150f;
-    private const float LevelCardHeight = 310f;
-    private const float RewardCardTop = 1500f;
-    private const float RewardCardHeight = 190f;
+    private const float LevelCardTop = 1230f;
+    private const float LevelCardHeight = 270f;
+    private const float RewardGapBelowCard = 20f;   // the level-up card hangs right below the level card;
+    private const float RewardCardHeight = 150f;
     private const float ButtonBottomMargin = 230f;
 
     // Chest page
@@ -82,6 +84,7 @@ public class QuestCompleteScreen : MonoBehaviour
     private CanvasGroup titleGroup;
     private CanvasGroup xpGroup;
     private RectTransform xpRect;
+    private CanvasGroup introGroup;
     private TextMeshProUGUI xpAmountText;
     private bool continuePressed;
     private LevelCard levelCard;
@@ -99,6 +102,31 @@ public class QuestCompleteScreen : MonoBehaviour
     private Image glowImage;
     private RectTransform chestButtons;
     private bool claiming;
+    private RectTransform chestPage;
+    private float extraHeight;     // how much taller the screen is than 1920 (0 on normal screens)
+    private Image dimImage;
+    private const int RayCount = 9;
+    private static Sprite raySprite;
+
+    // Gold / gems bar at the top (like in the shop), only visible while the player gets something
+    private const float CurrencyBarTop = 70f;
+    private CanvasGroup currencyGroup;
+    private TextMeshProUGUI goldLabel;
+    private TextMeshProUGUI gemsLabel;
+    private TextMeshProUGUI goldDeltaLabel;
+    private TextMeshProUGUI gemsDeltaLabel;
+    private CanvasGroup goldDeltaGroup;
+    private CanvasGroup gemsDeltaGroup;
+    private bool currencyBusy;
+
+    // Chest page: the amounts above the chest ("+63" with a coin, "+1" with a gem) while the icons fly out
+    private const float AmountsOffset = 660f;   // above the middle of the screen
+    private const float BurstIconSize = 110f;
+    private CanvasGroup amountsGroup;
+    private GameObject goldAmountItem;
+    private GameObject gemsAmountItem;
+    private TextMeshProUGUI goldAmountText;
+    private TextMeshProUGUI gemsAmountText;
 
     /// <summary>Opens the screen on top of everything in <paramref name="canvas"/>.</summary>
     /// <param name="levelBefore">Level and XP the player had BEFORE the XP were added (the bar starts there).</param>
@@ -122,6 +150,9 @@ public class QuestCompleteScreen : MonoBehaviour
         screen.result = result;
         screen.onClaim = onClaim;
         screen.onClose = onClose;
+        // The layout is designed for a 1920 high screen. Taller phones: the extra height is shared between the parts below the title
+        Canvas.ForceUpdateCanvases();
+        screen.extraHeight = Mathf.Max(0f, rect.rect.height - 1920f);
         screen.root = rect;
         screen.Build();
         screen.StartCoroutine(screen.Sequence());
@@ -153,19 +184,25 @@ public class QuestCompleteScreen : MonoBehaviour
         badge.Root.anchoredPosition = new Vector2(0f, -BadgeCenterStart);
         badgeGroup = Hidden(badge.Root);
 
-        titleText = UiKit.NewText(font, "Title", stage, "Route <color=#" + ColorUtility.ToHtmlStringRGB(UiKit.GreenColor) + ">" + placeName + "</color> completed!", 70f, UiKit.TextColor, TextAlignmentOptions.Center);
+        titleText = UiKit.NewText(font, "Title", stage, "Route\n<color=#" + ColorUtility.ToHtmlStringRGB(UiKit.GreenColor) + ">" + placeName + "</color>\ncompleted!", 64f, UiKit.TextColor, TextAlignmentOptions.Center);
         titleText.fontStyle = FontStyles.Bold;
         titleText.enableAutoSizing = true;   // never wraps into two lines: shrinks instead
         titleText.fontSizeMin = 30f;
-        titleText.fontSizeMax = 70f;
+        titleText.fontSizeMax = 64f;
         titleText.textWrappingMode = TextWrappingModes.Normal; // long route names: two lines, a bit smaller
         UiKit.PlaceTop(titleText.rectTransform, TitleTopStart, TitleHeight, SideMargin);
         titleGroup = Hidden(titleText.rectTransform);
 
+        // Fixed text above the XP (its size never changes, it only fades in)
+        TextMeshProUGUI intro = UiKit.NewText(font, "Intro", stage, "You explored the location\nand gained", 50f, UiKit.Faded(UiKit.TextColor, 0.7f), TextAlignmentOptions.Center);
+        intro.fontStyle = FontStyles.Bold;
+        UiKit.PlaceTop(intro.rectTransform, IntroTop + extraHeight * 0.05f, IntroHeight, SideMargin);
+        introGroup = Hidden(intro.rectTransform);
+
         BuildXp(stage);
 
         levelCard = LevelCard.Build(font, stage);
-        UiKit.PlaceTop(levelCard.Root, LevelCardTop, LevelCardHeight, SideMargin);
+        UiKit.PlaceTop(levelCard.Root, LevelCardTop + extraHeight * 0.3f, LevelCardHeight, SideMargin);
         levelCard.Show(levelBefore, xpBefore);
         levelCard.SetRightText("+" + xpGained + " XP");
         levelCard.SetBar(LevelCard.Fraction(levelBefore, xpBefore));
@@ -173,6 +210,7 @@ public class QuestCompleteScreen : MonoBehaviour
 
         BuildRewardCard(stage);
         BuildChestPage();
+        BuildCurrencyBar();
 
         confettiLayer = UiKit.NewRect("Confetti", root); // last = in front of everything
         UiKit.Stretch(confettiLayer, 0f, 0f, 0f, 0f);
@@ -187,21 +225,12 @@ public class QuestCompleteScreen : MonoBehaviour
         xp.anchorMax = new Vector2(1f, 1f);
         xp.pivot = new Vector2(0.5f, 0.5f);
         xp.sizeDelta = new Vector2(-2f * SideMargin, XpHeight);
-        xp.anchoredPosition = new Vector2(0f, -(XpTop + XpHeight * 0.5f));
+        xp.anchoredPosition = new Vector2(0f, -(XpTop + extraHeight * 0.15f + XpHeight * 0.5f));
         xpRect = xp;
 
-        // Small line above the number
-        TextMeshProUGUI gained = UiKit.NewText(font, "Gained", xp, "You explored the location and gained", 50f, UiKit.Faded(UiKit.TextColor, 0.7f), TextAlignmentOptions.Center);
-        gained.enableAutoSizing = true; // the sentence is long: shrinks a little on narrow screens instead of wrapping
-        gained.fontSizeMin = 30f;
-        gained.fontSizeMax = 50f;
-        gained.textWrappingMode = TextWrappingModes.NoWrap;
-        gained.fontStyle = FontStyles.Bold;
-        UiKit.SetAnchors(gained.rectTransform, 0f, 0.8f, 1f, 1f);
-
-        xpAmountText = UiKit.NewText(font, "Amount", xp, "+0 XP", 170f, UiKit.GreenColor, TextAlignmentOptions.Center);
+        xpAmountText = UiKit.NewText(font, "Amount", xp, "+0 XP", 120f, UiKit.GreenColor, TextAlignmentOptions.Center);
         xpAmountText.fontStyle = FontStyles.Bold;
-        UiKit.SetAnchors(xpAmountText.rectTransform, 0f, 0f, 1f, 0.8f);
+        UiKit.SetAnchors(xpAmountText.rectTransform, 0f, 0f, 1f, 1f);
         xpGroup = Hidden(xp);
     }
 
@@ -213,7 +242,7 @@ public class QuestCompleteScreen : MonoBehaviour
         UiKit.MakeRounded(cardImage);
         cardImage.color = UiKit.RewardCardColor;
         cardImage.raycastTarget = false;
-        UiKit.PlaceTop(card, RewardCardTop, RewardCardHeight, SideMargin);
+        UiKit.PlaceTop(card, LevelCardTop + extraHeight * 0.3f + LevelCardHeight + RewardGapBelowCard, RewardCardHeight, SideMargin);
 
         TextMeshProUGUI caption = UiKit.NewText(font, "Caption", card, "LEVEL UP REWARD", 30f, UiKit.Faded(UiKit.TextColor, 0.6f), TextAlignmentOptions.Center);
         caption.fontStyle = FontStyles.Bold;
@@ -232,7 +261,14 @@ public class QuestCompleteScreen : MonoBehaviour
     private void BuildChestPage()
     {
         RectTransform page = UiKit.NewRect("ChestPage", root);
+        chestPage = page;
         UiKit.Stretch(page, 0f, 0f, 0f, 0f);
+
+        // Dark overlay (same colour as behind the stamps): fades in when the chest is opened
+        Color dim = PopUpManager.ViewerBackgroundColor;
+        dimImage = UiKit.NewImage("Dim", page, null, new Color(dim.r, dim.g, dim.b, 0f));
+        UiKit.Stretch(dimImage.rectTransform, 0f, 0f, 0f, 0f);
+        dimImage.raycastTarget = false;
         chestPageGroup = Hidden(page);
         chestPageGroup.blocksRaycasts = false; // only active once it is shown
 
@@ -253,6 +289,102 @@ public class QuestCompleteScreen : MonoBehaviour
         chestImage.raycastTarget = false;
         chestRect = chestImage.rectTransform;
         chestRect.anchoredPosition = new Vector2(0f, ChestCenterY);
+
+        BuildAmounts(page);
+    }
+
+    // The row above the chest: coin + "+63"  and  gem + "+1"
+    private void BuildAmounts(RectTransform page)
+    {
+        RectTransform row = UiKit.NewRect("Amounts", page);
+        row.anchorMin = row.anchorMax = new Vector2(0.5f, 0.5f);
+        row.pivot = new Vector2(0.5f, 0.5f);
+        row.sizeDelta = new Vector2(0f, 130f);
+        row.anchoredPosition = new Vector2(0f, AmountsOffset);
+        HorizontalLayoutGroup layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+        layout.spacing = 90f;
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+        ContentSizeFitter fitter = row.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+        amountsGroup = Hidden(row);
+
+        goldAmountText = BuildAmountItem(row, "Gold", "Shop/icon-coin", out goldAmountItem);
+        gemsAmountText = BuildAmountItem(row, "Gems", "Shop/icon-gem", out gemsAmountItem);
+    }
+
+    private TextMeshProUGUI BuildAmountItem(RectTransform row, string name, string iconResource, out GameObject item)
+    {
+        RectTransform rect = UiKit.NewRect(name, row);
+        rect.sizeDelta = new Vector2(0f, 130f);
+        HorizontalLayoutGroup layout = rect.gameObject.AddComponent<HorizontalLayoutGroup>();
+        layout.spacing = 18f;
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+
+        Image icon = UiKit.NewImage("Icon", rect, UiKit.LoadSprite(iconResource), Color.white);
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+        icon.rectTransform.sizeDelta = new Vector2(BurstIconSize, BurstIconSize);
+        LayoutElement iconSize = icon.gameObject.AddComponent<LayoutElement>();
+        iconSize.preferredWidth = BurstIconSize;
+        iconSize.preferredHeight = BurstIconSize;
+
+        TextMeshProUGUI amount = UiKit.NewText(font, "Amount", rect, "+0", 110f, UiKit.CardColor, TextAlignmentOptions.Left);
+        amount.fontStyle = FontStyles.Bold;
+        amount.rectTransform.sizeDelta = new Vector2(0f, 130f);
+
+        item = rect.gameObject;
+        return amount;
+    }
+
+    // The two white pills at the top right (same look as in the shop). Invisible until the player gets gold / gems.
+    private void BuildCurrencyBar()
+    {
+        RectTransform bar = UiKit.NewRect("Currencies", root);
+        bar.anchorMin = bar.anchorMax = new Vector2(1f, 1f);
+        bar.pivot = new Vector2(1f, 1f);
+        bar.anchoredPosition = new Vector2(-40f, -CurrencyBarTop);
+        bar.sizeDelta = new Vector2(0f, UiKit.CurrencyPillHeight);
+        HorizontalLayoutGroup row = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+        row.spacing = 16f;
+        row.childAlignment = TextAnchor.MiddleRight;
+        row.childControlWidth = true;
+        row.childControlHeight = false;
+        row.childForceExpandWidth = false;
+        row.childForceExpandHeight = false;
+        ContentSizeFitter fitter = bar.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        fitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+
+        goldLabel = UiKit.BuildCurrencyPill(font, bar, "Gold", "Shop/icon-coin");
+        gemsLabel = UiKit.BuildCurrencyPill(font, bar, "Gems", "Shop/icon-gem");
+        goldDeltaLabel = BuildDeltaLabel((RectTransform)goldLabel.transform.parent, out goldDeltaGroup);
+        gemsDeltaLabel = BuildDeltaLabel((RectTransform)gemsLabel.transform.parent, out gemsDeltaGroup);
+
+        currencyGroup = Hidden(bar);
+    }
+
+    // Green "+63" hanging below a pill (does not take part in the pill's layout)
+    private TextMeshProUGUI BuildDeltaLabel(RectTransform pill, out CanvasGroup group)
+    {
+        TextMeshProUGUI label = UiKit.NewText(font, "Delta", pill, "+0", 44f, UiKit.GreenColor, TextAlignmentOptions.Center);
+        label.fontStyle = FontStyles.Bold;
+        label.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        RectTransform rect = label.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.sizeDelta = new Vector2(240f, 60f);
+        rect.anchoredPosition = new Vector2(0f, -6f);
+        group = Hidden(rect);
+        return label;
     }
 
     // Adds a CanvasGroup that starts invisible (so a part can fade in later)
@@ -290,7 +422,11 @@ public class QuestCompleteScreen : MonoBehaviour
         }, badge.Root));
         yield return new WaitForSeconds(0.3f);
 
-        // ---- Part 2: "+200 XP" appears big in the middle and counts up ... ----
+        // ---- Part 2a: the sentence fades in (own step, fixed size) ----
+        yield return StartCoroutine(Fade(introGroup, 0.5f));
+        yield return new WaitForSeconds(0.9f);
+
+        // ---- Part 2b: "+200 XP" appears big and counts up ... ----
         Vector2 xpFinal = xpRect.anchoredPosition;
         Vector2 xpStart = xpFinal + new Vector2(0f, -XpStartDrop);
         xpRect.anchoredPosition = xpStart;
@@ -309,7 +445,7 @@ public class QuestCompleteScreen : MonoBehaviour
         }, xpRect));
         yield return new WaitForSeconds(0.2f);
 
-        // ---- Part 2b: the level bar ----
+        // ---- Part 2c: the level bar ----
         yield return StartCoroutine(PopIn(cardGroup, 0.95f, 0.35f));
         yield return new WaitForSeconds(0.3f);
 
@@ -344,6 +480,7 @@ public class QuestCompleteScreen : MonoBehaviour
         if (result.levelsGained > 0)
         {
             yield return new WaitForSeconds(0.2f);
+            StartCoroutine(ShowCurrencyGain(result.gold, result.gems)); // gold + gems bar at the top counts up
             yield return StartCoroutine(PopIn(rewardGroup, 0.9f, 0.4f));
         }
 
@@ -401,6 +538,8 @@ public class QuestCompleteScreen : MonoBehaviour
     private IEnumerator OpenChestRoutine()
     {
         // The button and the caption go away, the player now only watches the chest
+        Color dim = PopUpManager.ViewerBackgroundColor;
+        StartCoroutine(UiTween.Run(0.45f, t => dimImage.color = new Color(dim.r, dim.g, dim.b, dim.a * t), dimImage)); // background darkens
         StartCoroutine(UiTween.Run(0.25f, t =>
         {
             chestCaptionGroup.alpha = 1f - t;
@@ -423,6 +562,7 @@ public class QuestCompleteScreen : MonoBehaviour
         Sprite open = UiKit.LoadSprite(ChestSprite + "-open");
         if (open != null) chestImage.sprite = open;
         SpawnConfetti(70, new Vector2(0f, ChestCenterY + 80f));
+        StartCoroutine(RaysRoutine(new Vector2(0f, ChestCenterY + 90f)));
         StartCoroutine(UiTween.Run(0.6f, t =>
         {
             float flash = Mathf.Lerp(1f, 0.85f, UiTween.EaseOutCubic(t));
@@ -436,7 +576,18 @@ public class QuestCompleteScreen : MonoBehaviour
         }, chestRect));
         if (chestRect == null) yield break;
 
-        // 3. Pay out the reward: from here the stamp pop-ups take over (they come on top of this screen)
+        // 3a. Gold and gems come out of the chest first (random amount, paid out right now)
+        int gold = LevelSystem.RollChestGold();
+        int gems = LevelSystem.RollChestGems();
+        if (DataManager.Instance != null)
+        {
+            DataManager.Instance.AddGold(gold);
+            if (gems > 0) DataManager.Instance.AddGems(gems);
+        }
+        yield return StartCoroutine(PlayCurrencyBurst(gold, gems));
+        if (chestRect == null) yield break;
+
+        // 3b. Pay out the reward: from here the stamp pop-ups take over (they come on top of this screen)
         if (onClaim != null) onClaim();
         yield return null;
         bool popupsStarted = PopUpManager.Instance != null && PopUpManager.Instance.IsBusy;
@@ -461,6 +612,200 @@ public class QuestCompleteScreen : MonoBehaviour
         }
 
         Close();
+    }
+
+    // Light rays fan out upwards from the opening of the chest: they grow quickly, shine, and fade out
+    private IEnumerator RaysRoutine(Vector2 origin)
+    {
+        Sprite sprite = GetRaySprite();
+        Color c = RewardLayout.LightColor;
+        List<RectTransform> rays = new List<RectTransform>();
+        List<Image> images = new List<Image>();
+        List<float> angles = new List<float>();
+
+        for (int i = 0; i < RayCount; i++)
+        {
+            float angle = Mathf.Lerp(-72f, 72f, i / (float)(RayCount - 1)) + UnityEngine.Random.Range(-5f, 5f);
+            Image ray = UiKit.NewImage("Ray", chestPage, sprite, new Color(c.r, c.g, c.b, 0f));
+            ray.raycastTarget = false;
+            RectTransform r = ray.rectTransform;
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+            r.pivot = new Vector2(0.5f, 0f); // grows from its bottom end = the opening
+            r.sizeDelta = new Vector2(UnityEngine.Random.Range(150f, 230f), UnityEngine.Random.Range(760f, 1000f));
+            r.anchoredPosition = origin;
+            r.localRotation = Quaternion.Euler(0f, 0f, -angle);
+            r.SetSiblingIndex(chestRect.GetSiblingIndex()); // behind the chest, so they come OUT of it
+            rays.Add(r);
+            images.Add(ray);
+            angles.Add(angle);
+        }
+
+        const float duration = 1.8f;
+        yield return StartCoroutine(UiTween.Run(duration, t =>
+        {
+            float grow = UiTween.EaseOutCubic(Mathf.Clamp01(t / 0.3f));
+            float alpha = Mathf.Clamp01(t / 0.12f) * (1f - UiTween.SmoothStep(Mathf.Clamp01((t - 0.35f) / 0.65f))) * 0.85f;
+            for (int i = 0; i < rays.Count; i++)
+            {
+                if (rays[i] == null) continue;
+                rays[i].localScale = new Vector3(Mathf.Lerp(0.5f, 1f, grow), Mathf.Lerp(0.2f, 1f, grow), 1f);
+                rays[i].localRotation = Quaternion.Euler(0f, 0f, -angles[i] + Mathf.Sin(t * 3f + i) * 2f); // tiny sway
+                images[i].color = new Color(c.r, c.g, c.b, alpha);
+            }
+        }, chestPage));
+
+        foreach (RectTransform r in rays)
+        {
+            if (r != null) Destroy(r.gameObject);
+        }
+    }
+
+    // A soft light wedge: narrow at the bottom, wider towards the top, fading out with the distance (made once)
+    private static Sprite GetRaySprite()
+    {
+        if (raySprite != null) return raySprite;
+
+        const int width = 64, height = 256;
+        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        texture.wrapMode = TextureWrapMode.Clamp;
+        Color[] pixels = new Color[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            float v = y / (height - 1f);
+            float halfWidth = Mathf.Lerp(0.18f, 1f, v);          // wedge
+            float fade = Mathf.Pow(1f - v, 1.3f);                  // fades out towards the top
+            for (int x = 0; x < width; x++)
+            {
+                float dx = Mathf.Abs(x / (width - 1f) - 0.5f) * 2f; // 0 middle .. 1 edge
+                float edge = Mathf.Clamp01(1f - dx / halfWidth);
+                float a = Mathf.SmoothStep(0f, 1f, edge) * fade;
+                pixels[y * width + x] = new Color(1f, 1f, 1f, a);
+            }
+        }
+        texture.SetPixels(pixels);
+        texture.Apply();
+        raySprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0f), 100f);
+        return raySprite;
+    }
+
+    // Coins (and gems) fly out of the open chest, the amount counts up above them, then everything disappears.
+    private IEnumerator PlayCurrencyBurst(int gold, int gems)
+    {
+        StartCoroutine(ShowCurrencyGain(gold, gems)); // the bar at the top counts up at the same time
+
+        goldAmountItem.SetActive(gold > 0);
+        gemsAmountItem.SetActive(gems > 0);
+        goldAmountText.text = "+0";
+        gemsAmountText.text = "+0";
+
+        // Icons: all start at the opening of the chest and spread out in a fan above it
+        Vector2 origin = new Vector2(0f, ChestCenterY + 90f);
+        List<Image> icons = new List<Image>();
+        int goldIcons = gold > 0 ? 6 : 0;
+        int gemIcons = gems; // exactly as many gem icons as gems the player gets (0, 1 or 2): what you see is what you get
+        Sprite coin = UiKit.LoadSprite("Shop/icon-coin");
+        Sprite gem = UiKit.LoadSprite("Shop/icon-gem");
+        for (int i = 0; i < goldIcons + gemIcons; i++)
+        {
+            Image icon = UiKit.NewImage("BurstIcon", chestPage, i < goldIcons ? coin : gem, new Color(1f, 1f, 1f, 0f));
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            icon.rectTransform.sizeDelta = new Vector2(BurstIconSize, BurstIconSize) * UnityEngine.Random.Range(0.7f, 1f);
+            icons.Add(icon);
+
+            float angle = UnityEngine.Random.Range(-70f, 70f) * Mathf.Deg2Rad;
+            float distance = UnityEngine.Random.Range(230f, 470f);
+            Vector2 target = origin + new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * distance;
+            StartCoroutine(FlyIcon(icon, UnityEngine.Random.Range(0f, 0.35f), origin, target, UnityEngine.Random.Range(0.7f, 0.95f)));
+        }
+
+        // The amounts above pop in and count up
+        yield return new WaitForSeconds(0.3f);
+        StartCoroutine(PopIn(amountsGroup, 0.8f, 0.35f));
+        yield return StartCoroutine(UiTween.Run(1.0f, t =>
+        {
+            float e = UiTween.EaseOutCubic(t);
+            goldAmountText.text = "+" + Mathf.RoundToInt(gold * e);
+            gemsAmountText.text = "+" + Mathf.RoundToInt(gems * e);
+        }, amountsGroup));
+        yield return new WaitForSeconds(0.9f);
+
+        // Icons and amounts disappear, then the stamps can come
+        yield return StartCoroutine(UiTween.Run(0.4f, t =>
+        {
+            amountsGroup.alpha = 1f - t;
+            foreach (Image icon in icons)
+            {
+                if (icon == null) continue;
+                Color c = icon.color;
+                icon.color = new Color(c.r, c.g, c.b, 1f - t);
+                icon.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 0.6f, t);
+            }
+        }, amountsGroup));
+        foreach (Image icon in icons)
+        {
+            if (icon != null) Destroy(icon.gameObject);
+        }
+    }
+
+    // One icon: waits a moment, then flies from the chest to its spot with a small pop (fast first, slower at the end)
+    private IEnumerator FlyIcon(Image icon, float delay, Vector2 origin, Vector2 target, float duration)
+    {
+        icon.rectTransform.anchoredPosition = origin;
+        yield return new WaitForSeconds(delay);
+        yield return StartCoroutine(UiTween.Run(duration, t =>
+        {
+            float e = UiTween.EaseOutCubic(t);
+            icon.rectTransform.anchoredPosition = Vector2.Lerp(origin, target, e);
+            icon.rectTransform.localScale = Vector3.one * Mathf.LerpUnclamped(0.3f, 1f, UiTween.EaseOutBack(t));
+            icon.color = new Color(1f, 1f, 1f, Mathf.Clamp01(t * 6f));
+        }, icon));
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Gold / gems bar at the top: fades in, the numbers count up, "+63" hangs below, then it fades out again
+    // ------------------------------------------------------------------------------------------
+
+    private IEnumerator ShowCurrencyGain(int gold, int gems)
+    {
+        if (gold <= 0 && gems <= 0) yield break;
+        while (currencyBusy) yield return null; // an earlier gain (level-up) is still showing
+        currencyBusy = true;
+
+        // The gold / gems are already paid out and saved: the bar starts at the old value and counts up to the real one
+        DataManager data = DataManager.Instance;
+        int goldNow = data != null ? data.inventory.gold : gold;
+        int gemsNow = data != null ? data.inventory.gems : gems;
+        int goldStart = Mathf.Max(0, goldNow - gold);
+        int gemsStart = Mathf.Max(0, gemsNow - gems);
+
+        // Only show what the player really gets: no gems this time -> no gem pill
+        goldLabel.transform.parent.gameObject.SetActive(gold > 0);
+        gemsLabel.transform.parent.gameObject.SetActive(gems > 0);
+
+        goldLabel.text = goldStart.ToString();
+        gemsLabel.text = gemsStart.ToString();
+        goldDeltaLabel.text = "+" + gold;
+        gemsDeltaLabel.text = "+" + gems;
+        goldDeltaGroup.alpha = 0f;
+        gemsDeltaGroup.alpha = 0f;
+
+        yield return StartCoroutine(Fade(currencyGroup, 0.3f));
+
+        // "+63" appears under the pill (only for what the player really gets) and the numbers run up
+        if (gold > 0) StartCoroutine(Fade(goldDeltaGroup, 0.25f));
+        if (gems > 0) StartCoroutine(Fade(gemsDeltaGroup, 0.25f));
+        yield return StartCoroutine(UiTween.Run(0.9f, t =>
+        {
+            float e = UiTween.EaseOutCubic(t);
+            goldLabel.text = Mathf.RoundToInt(Mathf.Lerp(goldStart, goldNow, e)).ToString();
+            gemsLabel.text = Mathf.RoundToInt(Mathf.Lerp(gemsStart, gemsNow, e)).ToString();
+        }, currencyGroup));
+        yield return new WaitForSeconds(1.3f);
+
+        yield return StartCoroutine(UiTween.Run(0.4f, t => currencyGroup.alpha = 1f - t, currencyGroup));
+        currencyBusy = false;
     }
 
     private void Close()
