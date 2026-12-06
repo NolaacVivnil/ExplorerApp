@@ -392,6 +392,7 @@ public class AlbumPopulator : MonoBehaviour
 
         // Stamps that were collected before the dates existed get "now" as their date (once), so everything can be sorted
         DataManager.Instance.BackfillStampDates();
+        DataManager.Instance.BackfillStampSources();
 
         PrepareStampLayout();
 
@@ -422,8 +423,8 @@ public class AlbumPopulator : MonoBehaviour
         List<StampEntry> chestEntries = new List<StampEntry>();
         foreach (StampEntry entry in entries)
         {
-            bool fromRoute = entry.source != null && entry.source.StartsWith("Reward for");
-            (fromRoute ? routeEntries : chestEntries).Add(entry); // older stamps without a source go to the loot boxes
+            bool fromRoute = DataManager.IsRouteSource(entry.source);
+            (fromRoute ? routeEntries : chestEntries).Add(entry); // (older stamps got a guessed source, see BackfillStampSources)
         }
         BuildStampSection("Route stamps", routeEntries);
         BuildStampSection("Loot box stamps", chestEntries);

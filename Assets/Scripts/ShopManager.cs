@@ -1260,7 +1260,7 @@ public class ShopManager : MonoBehaviour
         if (data == null) return;
 
         data.inventory.pendingChest = "";          // chest is used up ...
-        data.AddStamp(reward.colorHex, reward.path, 1, "From a loot box"); // ... and AddStamp saves both changes in one go
+        data.AddStamp(reward.colorHex, reward.path, 1, DataManager.SourceLootBox); // ... and AddStamp saves both changes in one go
     }
 
     private void PrepareStamp(ShopStamp reward)

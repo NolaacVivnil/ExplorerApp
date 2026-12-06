@@ -499,6 +499,37 @@ public class DataManager : MonoBehaviour
         if (changed) SaveInventory();
     }
 
+    public const string SourceLegacyRoute = "From a route";
+    public const string SourceLootBox = "From a loot box";
+
+    // True for stamps that were paid out by a route ("Reward for <route name>", or the guess for older stamps)
+    public static bool IsRouteSource(string source)
+    {
+        return !string.IsNullOrEmpty(source) && (source.StartsWith("Reward for") || source == SourceLegacyRoute);
+    }
+
+    // Stamps collected before the sources were saved have none. Fill them in ONCE with a best guess, so the album does not
+    // call them all "loot box": the finished pictures (stamp-1, stamp-2 ...) came from routes, the plain frames from chests.
+    // New stamps always get their real source when they are added (route name or loot box).
+    public void BackfillStampSources()
+    {
+        bool changed = false;
+        foreach (StampItem stamp in inventory.stamps)
+        {
+            if (stamp == null) continue;
+            if (stamp.sources == null) stamp.sources = new List<string>();
+            while (stamp.sources.Count < stamp.amount) { stamp.sources.Add(""); changed = true; }
+
+            string guess = System.Text.RegularExpressions.Regex.IsMatch(stamp.path ?? "", @"^stamp-\d") ? SourceLegacyRoute : SourceLootBox;
+            for (int i = 0; i < stamp.sources.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(stamp.sources[i])) continue;
+                stamp.sources[i] = guess;
+                changed = true;
+            }
+        }
+        if (changed) SaveInventory();
+    }
     public bool RemoveStamp(string color, string path, int amount)
     {
         StampItem existingStamp = inventory.stamps.Find(s => s.color == color && s.path == path);
