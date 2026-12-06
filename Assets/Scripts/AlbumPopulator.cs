@@ -39,7 +39,8 @@ public class AlbumPopulator : MonoBehaviour
         photosContent = FindContent(scrollViewPhotos);
 
         BuildTabs();
-        ConfigureGrid(photosContent, 3, 234f / 416f); // photo cells keep their old proportions
+        StyleEmptyHint();
+        ConfigureGrid(photosContent, 2, 0.82f); // photos: the same tiles as the stamps
 
         if (buttonPhotos != null)
             buttonPhotos.onClick.AddListener(ShowPhotos);
@@ -392,7 +393,7 @@ public class AlbumPopulator : MonoBehaviour
         // Stamps that were collected before the dates existed get "now" as their date (once), so everything can be sorted
         DataManager.Instance.BackfillStampDates();
 
-        ConfigureStampGrid();
+        PrepareStampLayout();
 
         // One entry per single stamp (a stamp type with amount 3 = 3 entries), each with its own date
         List<StampEntry> entries = new List<StampEntry>();
@@ -404,7 +405,8 @@ public class AlbumPopulator : MonoBehaviour
             for (int i = 0; i < stampItem.amount; i++)
             {
                 long date = stampItem.obtained != null && i < stampItem.obtained.Count ? stampItem.obtained[i] : 0L;
-                entries.Add(new StampEntry { item = stampItem, date = date, order = entries.Count });
+                string source = stampItem.sources != null && i < stampItem.sources.Count ? stampItem.sources[i] : "";
+                entries.Add(new StampEntry { item = stampItem, date = date, source = source, order = entries.Count });
             }
         }
 
@@ -415,9 +417,88 @@ public class AlbumPopulator : MonoBehaviour
             return byDate != 0 ? byDate : a.order.CompareTo(b.order);
         });
 
+        // Two groups with a grey heading each: stamps from routes, and stamps from loot boxes (chests)
+        List<StampEntry> routeEntries = new List<StampEntry>();
+        List<StampEntry> chestEntries = new List<StampEntry>();
         foreach (StampEntry entry in entries)
         {
-            GameObject stampObject = BuildStampTile(entry.item, entry.date);
+            bool fromRoute = entry.source != null && entry.source.StartsWith("Reward for");
+            (fromRoute ? routeEntries : chestEntries).Add(entry); // older stamps without a source go to the loot boxes
+        }
+        BuildStampSection("Route stamps", routeEntries);
+        BuildStampSection("Loot box stamps", chestEntries);
+        stampsPopulated = true;
+    }
+
+    // The stamp list is a vertical stack of sections (heading + grid) instead of one big grid
+    private bool stampLayoutReady;
+
+    private void PrepareStampLayout()
+    {
+        if (stampLayoutReady) return;
+
+        AutoGridLayoutColumns auto = stampsContent.GetComponent<AutoGridLayoutColumns>();
+        if (auto != null) DestroyImmediate(auto);
+        GridLayoutGroup oldGrid = stampsContent.GetComponent<GridLayoutGroup>();
+        if (oldGrid != null) DestroyImmediate(oldGrid);
+
+        VerticalLayoutGroup stack = stampsContent.GetComponent<VerticalLayoutGroup>();
+        if (stack == null) stack = stampsContent.gameObject.AddComponent<VerticalLayoutGroup>();
+        stack.padding = new RectOffset(0, 0, 40, 120);
+        stack.spacing = 50f;
+        stack.childAlignment = TextAnchor.UpperLeft;
+        stack.childControlWidth = true;
+        stack.childControlHeight = true;
+        stack.childForceExpandWidth = true;
+        stack.childForceExpandHeight = false;
+
+        ContentSizeFitter fitter = stampsContent.GetComponent<ContentSizeFitter>();
+        if (fitter == null) fitter = stampsContent.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        stampLayoutReady = true;
+    }
+
+    private static readonly Color SectionHeadingColor = new Color(0.52f, 0.50f, 0.48f, 1f); // same grey as the headings on the place page
+    private const float SectionHeadingSize = 40f;
+
+    private void BuildStampSection(string title, List<StampEntry> list)
+    {
+        if (list.Count == 0) return;
+
+        GameObject sectionGo = new GameObject(title + "Section", typeof(RectTransform), typeof(VerticalLayoutGroup));
+        sectionGo.layer = stampsContent.gameObject.layer;
+        sectionGo.transform.SetParent(stampsContent, false);
+        VerticalLayoutGroup sectionLayout = sectionGo.GetComponent<VerticalLayoutGroup>();
+        sectionLayout.spacing = 24f;
+        sectionLayout.childControlWidth = true;
+        sectionLayout.childControlHeight = true;
+        sectionLayout.childForceExpandWidth = true;
+        sectionLayout.childForceExpandHeight = false;
+
+        GameObject headingGo = new GameObject(title + "Heading", typeof(RectTransform));
+        headingGo.layer = sectionGo.layer;
+        headingGo.transform.SetParent(sectionGo.transform, false);
+        TextMeshProUGUI heading = headingGo.AddComponent<TextMeshProUGUI>();
+        if (photosLabel != null) heading.font = photosLabel.font;
+        heading.text = title;
+        heading.fontSize = SectionHeadingSize;
+        heading.fontStyle = FontStyles.Bold;
+        heading.color = SectionHeadingColor;
+        heading.alignment = TextAlignmentOptions.Left;
+        heading.margin = new Vector4(SideMargin, 0f, 0f, 0f);
+        heading.raycastTarget = false;
+        headingGo.AddComponent<LayoutElement>().preferredHeight = SectionHeadingSize + 6f;
+
+        GameObject gridGo = new GameObject("Grid", typeof(RectTransform), typeof(GridLayoutGroup), typeof(ContentSizeFitter));
+        gridGo.layer = sectionGo.layer;
+        gridGo.transform.SetParent(sectionGo.transform, false);
+        gridGo.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        ConfigureGrid(gridGo.transform, 2, 0.82f, 0, 0);
+
+        foreach (StampEntry entry in list)
+        {
+            GameObject stampObject = BuildStampTile(entry.item, entry.date, gridGo.transform);
 
             string stampColor = entry.item.color;
             string stampPath = entry.item.path;
@@ -428,17 +509,16 @@ public class AlbumPopulator : MonoBehaviour
                 lastStampObjects[key] = stampObject;
 
             Button stampButton = GetOrAddButton(stampObject);
+            string stampCaption = PopUpManager.StampCaption(entry.date, entry.source);
             stampButton.onClick.AddListener(() =>
-                PopUpManager.Instance.ShowStamp(stampColor, stampPath));
+                PopUpManager.Instance.ShowStamp(stampColor, stampPath, stampCaption));
         }
-
-        stampsPopulated = true;
     }
-
     private class StampEntry
     {
         public StampItem item;
         public long date;   // unix seconds (UTC), 0 = unknown
+        public string source; // where this copy came from ("" = unknown)
         public int order;
     }
 
@@ -455,7 +535,7 @@ public class AlbumPopulator : MonoBehaviour
 
     // Sets margin, gap and column count; AutoGridLayoutColumns (also used in the shop) then calculates the cell size
     // so the cards always end exactly SideMargin from the screen edges.
-    private static void ConfigureGrid(Transform content, int columns, float cellAspectRatio)
+    private static void ConfigureGrid(Transform content, int columns, float cellAspectRatio, int paddingTop = 40, int paddingBottom = 120)
     {
         if (content == null)
             return;
@@ -464,9 +544,9 @@ public class AlbumPopulator : MonoBehaviour
         if (grid == null)
             return;
 
-        grid.padding = new RectOffset((int)SideMargin, (int)SideMargin, 40, 120);
+        grid.padding = new RectOffset((int)SideMargin, (int)SideMargin, paddingTop, paddingBottom);
         grid.spacing = new Vector2(GridGap, GridGap);
-        grid.childAlignment = TextAnchor.UpperCenter;
+        grid.childAlignment = TextAnchor.UpperLeft; // a row that is not full (e.g. one single tile) starts at the left, not in the middle
         grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
         grid.constraintCount = columns;
 
@@ -483,10 +563,10 @@ public class AlbumPopulator : MonoBehaviour
         ConfigureGrid(stampsContent, 2, 0.82f);
     }
 
-    private GameObject BuildStampTile(StampItem stampItem, long date)
+    private GameObject BuildStampTile(StampItem stampItem, long date, Transform parent)
     {
         // The prefab (a plain Image) becomes the white card
-        GameObject tile = Instantiate(stampPrefab, stampsContent);
+        GameObject tile = Instantiate(stampPrefab, parent);
         Image card = tile.GetComponent<Image>();
         if (card == null)
             card = tile.AddComponent<Image>();
@@ -550,6 +630,85 @@ public class AlbumPopulator : MonoBehaviour
         return tile;
     }
 
+    // "NO PHOTOS YET. GO EXPLORE!" (an object called "temp" in the scene): normal letters, upright, smaller, grey,
+    // and in the middle of the photo area (horizontally and vertically)
+    private const float EmptyHintSize = 46f;
+    private TMP_Text emptyHint;
+
+    private void StyleEmptyHint()
+    {
+        if (scrollViewPhotos == null) return;
+
+        foreach (TMP_Text candidate in scrollViewPhotos.GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (candidate.text.StartsWith("NO PHOTOS", StringComparison.OrdinalIgnoreCase))
+            {
+                emptyHint = candidate;
+                break;
+            }
+        }
+        if (emptyHint == null) return;
+
+        emptyHint.text = "No photos yet.\nGo explore!";
+        emptyHint.fontStyle = FontStyles.Normal;   // no italic, no caps
+        emptyHint.enableAutoSizing = false;
+        emptyHint.fontSize = EmptyHintSize;
+        emptyHint.alignment = TextAlignmentOptions.Center; // horizontally and vertically in the middle
+        emptyHint.raycastTarget = false;
+
+        // Fills the whole photo area, so "middle" really is the middle of it (and it is not part of the photo grid)
+        RectTransform rect = emptyHint.rectTransform;
+        rect.SetParent(scrollViewPhotos.transform, false);
+        UiKit.Stretch(rect, 0f, 0f, 0f, 0f);
+        rect.localScale = Vector3.one;
+    }
+
+    // Photo tile = the same white card as a stamp tile (2 columns, soft shadow), the photo fills a frame on top, the date below
+    private GameObject BuildPhotoTile(string dateText, out Image photoImage)
+    {
+        GameObject tile = Instantiate(photoPrefab, photosContent);
+        for (int i = tile.transform.childCount - 1; i >= 0; i--)
+            Destroy(tile.transform.GetChild(i).gameObject); // the old prefab content is replaced
+
+        Image card = tile.GetComponent<Image>();
+        if (card == null)
+            card = tile.AddComponent<Image>();
+        card.sprite = UiSprites.Rounded();
+        card.type = Image.Type.Sliced;
+        card.preserveAspect = false;
+        card.color = CardColor;
+        UiKit.AddCardShadowAllSides(tile);
+
+        // Frame that crops the photo
+        RectTransform frame = UiKit.NewRect("PhotoFrame", tile.transform);
+        // same area as the stamp picture (the same distance to the white edge)
+        frame.anchorMin = new Vector2(0.08f, 0.22f);
+        frame.anchorMax = new Vector2(0.92f, 0.95f);
+        frame.offsetMin = frame.offsetMax = Vector2.zero;
+
+        // Rounded corners: a Mask in the shape of a rounded square cuts the photo to that shape
+        Image frameShape = frame.gameObject.AddComponent<Image>();
+        UiKit.MakeRounded(frameShape);
+        frameShape.pixelsPerUnitMultiplier = 48f / PhotoCornerRadius; // the sprite has a corner radius of 48
+        frameShape.raycastTarget = false;
+        frame.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+
+        photoImage = UiKit.NewImage("Photo", frame, null, Color.white);
+        photoImage.raycastTarget = false;
+        UiKit.SetAnchors(photoImage.rectTransform, 0f, 0f, 1f, 1f);
+        AspectRatioFitter fit = photoImage.gameObject.AddComponent<AspectRatioFitter>();
+        fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        fit.aspectRatio = 1f;
+
+        // the date (same look as on the stamps)
+        TextMeshProUGUI dateLabel = UiKit.NewText(photosLabel != null ? photosLabel.font : null, "Date", tile.transform,
+            dateText, StampDateSize, DateTextColor, TextAlignmentOptions.Center);
+        UiKit.SetAnchors(dateLabel.rectTransform, 0.03f, 0.04f, 0.97f, 0.20f); // same place as the stamp date
+        return tile;
+    }
+
+    private const float PhotoCornerRadius = 30f; // rounded corners of the photo inside the card
+
     private static string FormatDate(long unixSeconds)
     {
         if (unixSeconds <= 0)
@@ -586,6 +745,8 @@ public class AlbumPopulator : MonoBehaviour
             }
         }
 
+        if (emptyHint != null) emptyHint.gameObject.SetActive(!hasPhotos); // the hint only shows while there are no photos
+
         if (hasPhotos && !photosPopulated)
         {
             DestroyChildren(photosContent);
@@ -597,25 +758,31 @@ public class AlbumPopulator : MonoBehaviour
 
         string privateDirectory = GetAppPrivateDirectory();
 
-        foreach (var place in DataManager.Instance.placeDatabase.places)
+        // Newest photo first (like the stamps)
+        List<PlaceData> photoPlaces = new List<PlaceData>();
+        foreach (var candidate in DataManager.Instance.placeDatabase.places)
         {
-            if (place == null || place.tasks == null ||
-                place.tasks.photo == null || !place.tasks.photo.completed)
+            if (candidate == null || candidate.tasks == null ||
+                candidate.tasks.photo == null || !candidate.tasks.photo.completed)
                 continue;
 
-            string photoPath = Path.Combine(privateDirectory, place.id + ".jpg");
-
-            if (!File.Exists(photoPath))
+            if (!File.Exists(Path.Combine(privateDirectory, candidate.id + ".jpg")))
             {
-                Debug.LogWarning($"AlbumPopulator: Photo file was not found: {photoPath}");
+                Debug.LogWarning($"AlbumPopulator: Photo file was not found: {Path.Combine(privateDirectory, candidate.id + ".jpg")}");
                 continue;
             }
+            photoPlaces.Add(candidate);
+        }
+        photoPlaces.Sort((a, b) => File.GetLastWriteTimeUtc(Path.Combine(privateDirectory, b.id + ".jpg"))
+            .CompareTo(File.GetLastWriteTimeUtc(Path.Combine(privateDirectory, a.id + ".jpg"))));
 
-            GameObject photoObject = Instantiate(photoPrefab, photosContent);
-            Image photoImage = photoObject.GetComponent<Image>();
+        foreach (var place in photoPlaces)
+        {
+            string photoPath = Path.Combine(privateDirectory, place.id + ".jpg");
+            long photoDate = new DateTimeOffset(File.GetLastWriteTimeUtc(photoPath)).ToUnixTimeSeconds(); // the day it was taken
 
-            if (photoImage == null)
-                photoImage = photoObject.GetComponentInChildren<Image>();
+            // White card with the photo and the date below: same look as the stamp tiles
+            GameObject photoObject = BuildPhotoTile(FormatDate(photoDate), out Image photoImage);
 
             if (photoImage != null)
             {
@@ -629,6 +796,10 @@ public class AlbumPopulator : MonoBehaviour
                         new Rect(0, 0, texture.width, texture.height),
                         new Vector2(0.5f, 0.5f));
                     photoImage.preserveAspect = true;
+
+                    // the photo fills its frame (cropped at the edges), keeping its proportions
+                    AspectRatioFitter fitter = photoImage.GetComponent<AspectRatioFitter>();
+                    if (fitter != null) fitter.aspectRatio = texture.width / (float)texture.height;
                 }
                 else
                 {
