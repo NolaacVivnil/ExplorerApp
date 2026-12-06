@@ -25,17 +25,12 @@ public class ProfileManager : MonoBehaviour
     private const float RewardCardTop = 1190f;
     private const float RewardCardHeight = 250f;
     private const float RewardCardAlpha = 0.12f; // how visible the grey reward card is (0 = invisible)
-    private const float TestTop = 1480f;
 
     private const string DefaultSubtitle = "Keep exploring to level up!";
 
     [Header("Look & Feel")]
     [Tooltip("Font used for all profile texts (Rubik-SemiBold SDF like the rest of the app).")]
     [SerializeField] private TMP_FontAsset font;
-
-    [Header("Testing")]
-    [Tooltip("Only in the Unity Editor: shows buttons that add XP, so the level-up can be tested without playing quests.")]
-    [SerializeField] private bool showTestButtons = true;
 
     private RectTransform root;
     private LevelBadge badge;
@@ -48,8 +43,6 @@ public class ProfileManager : MonoBehaviour
     private TextMeshProUGUI goldText;
     private TextMeshProUGUI gemsText;
 
-    private bool busy;                 // an XP animation is running (test buttons wait)
-    private Coroutine subtitleRoutine;
 
     // ------------------------------------------------------------------------------------------
     // Lifecycle
@@ -112,7 +105,6 @@ public class ProfileManager : MonoBehaviour
         UiKit.AddCardShadow(levelCard.Root.gameObject); // only here, not on the level card of the quest-complete screen
 
         BuildRewardCard();
-        if (showTestButtons && Application.isEditor) BuildTestButtons();
     }
 
     // Draw order in a Canvas = order of the children: above the scene background, but below the bottom menu.
@@ -179,45 +171,6 @@ public class ProfileManager : MonoBehaviour
         UiKit.BuildRewardPills(font, row, out rewardGoldText, out rewardGemsText);
     }
 
-    // Editor only: buttons that add XP, to try the level-up without finishing quests
-    private void BuildTestButtons()
-    {
-        RectTransform label = UiKit.NewRect("TestLabel", root);
-        TextMeshProUGUI text = UiKit.NewText(font, "Text", label, "TEST (editor only)", 28f, UiKit.Faded(UiKit.TextColor, 0.45f), TextAlignmentOptions.Center);
-        UiKit.Stretch(text.rectTransform, 0f, 0f, 0f, 0f);
-        UiKit.PlaceTop(label, TestTop, 44f, SideMargin);
-
-        RectTransform row = UiKit.NewRect("TestButtons", root);
-        UiKit.PlaceTop(row, TestTop + 56f, 110f, SideMargin);
-        HorizontalLayoutGroup layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-        layout.spacing = 24f;
-        layout.childAlignment = TextAnchor.MiddleCenter;
-        layout.childControlWidth = true;
-        layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = true;
-
-        BuildTestButton(row, "+50 XP", 50);
-        BuildTestButton(row, "+250 XP", 250);
-        BuildTestButton(row, "+1000 XP", 1000);
-    }
-
-    private void BuildTestButton(RectTransform parent, string label, int xp)
-    {
-        RectTransform rect = UiKit.NewRect("Test_" + xp, parent);
-        Image image = rect.gameObject.AddComponent<Image>();
-        UiKit.MakeRounded(image);
-        image.color = UiKit.GreenColor;
-        UiKit.AddCardShadow(rect.gameObject);
-        Button button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
-        button.onClick.AddListener(() => OnTestXp(xp));
-
-        TextMeshProUGUI text = UiKit.NewText(font, "Text", rect, label, 38f, Color.white, TextAlignmentOptions.Center);
-        text.fontStyle = FontStyles.Bold;
-        UiKit.Stretch(text.rectTransform, 0f, 0f, 0f, 0f);
-    }
-
     // ------------------------------------------------------------------------------------------
     // Showing the state
     // ------------------------------------------------------------------------------------------
@@ -240,83 +193,5 @@ public class ProfileManager : MonoBehaviour
     {
         goldText.text = Inventory().gold.ToString();
         gemsText.text = Inventory().gems.ToString();
-    }
-
-    // ------------------------------------------------------------------------------------------
-    // Test: add XP (editor only) and show the level-up
-    // ------------------------------------------------------------------------------------------
-
-    private void OnTestXp(int amount)
-    {
-        if (busy) return;
-        StartCoroutine(AddXpRoutine(amount));
-    }
-
-    private IEnumerator AddXpRoutine(int amount)
-    {
-        busy = true;
-
-        InventoryData data = Inventory();
-        int level = data.level;
-        float from = LevelCard.Fraction(level, data.xp);
-
-        XpResult result = default;
-        if (DataManager.Instance != null) result = DataManager.Instance.AddXp(amount);
-
-        // Every full level: fill the bar to the end, then start the next level with an empty bar
-        for (int i = 0; i < result.levelsGained; i++)
-        {
-            yield return StartCoroutine(FillBar(level, from, 1f, 0.45f));
-            level++;
-            ShowState(level, 0);
-            levelCard.SetBar(0f);
-            StartCoroutine(PopBadge());
-            from = 0f;
-        }
-
-        // Last part: up to the new XP of the current level
-        ShowState(data.level, data.xp);
-        levelCard.SetProgress(data.level, from, true); // the small numbers start at the old value and count up with the bar
-        yield return StartCoroutine(FillBar(data.level, from, LevelCard.Fraction(data.level, data.xp), 0.45f));
-
-        RefreshCurrencies();
-        if (result.levelsGained > 0) ShowLevelUpMessage(result);
-
-        busy = false;
-    }
-
-    private IEnumerator FillBar(int level, float from, float to, float duration)
-    {
-        yield return StartCoroutine(UiTween.Run(duration, t => levelCard.SetProgress(level, Mathf.Lerp(from, to, UiTween.SmoothStep(t)), true), levelCard.BarFill));
-    }
-
-    // The level circle grows a little and settles back: a small "pop"
-    private IEnumerator PopBadge()
-    {
-        yield return StartCoroutine(UiTween.Run(0.5f, t =>
-        {
-            float pulse = Mathf.Sin(t * Mathf.PI);
-            badge.Root.localScale = Vector3.one * (1f + 0.12f * pulse);
-        }, badge.Root));
-        badge.Root.localScale = Vector3.one;
-    }
-
-    private void ShowLevelUpMessage(XpResult result)
-    {
-        if (subtitleRoutine != null) StopCoroutine(subtitleRoutine);
-        subtitleRoutine = StartCoroutine(LevelUpMessageRoutine(result));
-    }
-
-    private IEnumerator LevelUpMessageRoutine(XpResult result)
-    {
-        subtitleText.text = "Level up!  +" + result.gold + " gold, +" + result.gems + " gems";
-        subtitleText.color = UiKit.GreenColor;
-        subtitleText.fontStyle = FontStyles.Bold;
-
-        yield return new WaitForSeconds(3.5f);
-
-        subtitleText.text = DefaultSubtitle;
-        subtitleText.color = UiKit.Faded(UiKit.TextColor, 0.6f);
-        subtitleText.fontStyle = FontStyles.Normal;
     }
 }
