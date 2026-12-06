@@ -51,7 +51,7 @@ public class ShopManager : MonoBehaviour
     private const float DeltaDrift = 30f;         // how far it drifts down
     private const float DeltaGap = 6f;            // space between the pill and the "-150"
     private static readonly Color GainColor = new Color32(0x2E, 0x9E, 0x4F, 255); // green for "+"
-    private const float TitleLeftMargin = 80f;   // "Shop" title: distance from the left edge ...
+    private const float TitleLeftMargin = 50f;   // "Shop" title: distance from the left edge ...
     private const float TitleLeftMarginWithBack = 190f; // ... and when the back arrow is shown in front of it
     private const float BackLeftPadding = 30f;  // distance of the back arrow's touch area from the left screen edge
     private const float BackAreaWidth = 140f;    // touch area of the back arrow
@@ -391,6 +391,7 @@ public class ShopManager : MonoBehaviour
         Image cardImage = card.gameObject.AddComponent<Image>();
         MakeRounded(cardImage);
         cardImage.color = CardColor;
+        UiKit.AddCardShadowAllSides(card.gameObject); // same soft shadow (also sides and top) as the stamp and place cards
 
         Button button = card.gameObject.AddComponent<Button>();
         button.targetGraphic = cardImage;
@@ -399,6 +400,7 @@ public class ShopManager : MonoBehaviour
         Image chestPicture = NewImage("Chest", card, LoadSprite("Shop/" + chest.imageName), Color.white);
         chestPicture.preserveAspect = true;
         chestPicture.raycastTarget = false;
+        UiKit.AddPictureShadow(chestPicture.gameObject); // same shadow as the stamps in the album
         SetAnchors(chestPicture.rectTransform, 0.08f, 0.36f, 0.92f, 0.97f);
 
         TextMeshProUGUI cardName = NewText("Name", card, chest.displayName, 44f, TextColor, TextAlignmentOptions.Center);
@@ -461,6 +463,7 @@ public class ShopManager : MonoBehaviour
         chestImage = NewImage("Chest", chestArea, null, Color.white);
         chestImage.preserveAspect = true;
         chestRect = chestImage.rectTransform;
+        UiKit.AddPictureShadow(chestImage.gameObject); // same shadow as the chests on the cards
         Stretch(chestRect, 0f, 0f, 0f, 0f);
         Button chestButton = chestImage.gameObject.AddComponent<Button>();
         chestButton.targetGraphic = chestImage;
@@ -500,6 +503,7 @@ public class ShopManager : MonoBehaviour
         Image actionImage = action.gameObject.AddComponent<Image>();
         MakeRounded(actionImage);
         actionImage.color = AccentColor;
+        UiKit.AddCardShadow(action.gameObject);
         actionButton = action.gameObject.AddComponent<Button>();
         actionButton.targetGraphic = actionImage;
 
