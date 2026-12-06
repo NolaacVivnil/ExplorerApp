@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -146,6 +147,32 @@ public class ShopManager : MonoBehaviour
 
     private static Sprite glowSprite;
 
+    // ---- Key: put in the lock, then "turn" it by drawing a circle anywhere on the screen ----
+    private const float KeyHeight = 300f;                 // height of the key picture
+    private const float KeyAspect = 91f / 189f;           // width / height of Shop/key (cropped)
+    private static readonly Vector2 KeyPivot = new Vector2(0.47f, 0.08f); // the middle of the shaft, at the tip
+    private static readonly Vector2 LockCenter = new Vector2(0f, 60f);    // the keyhole, measured from the middle of the chest area
+    private const float KeySquash = 0.55f;                // seen at a slant: the key is squeezed to this height in the lock
+    private const float KeyInsertDuration = 1.1f;         // how long the key needs to travel into the lock
+    private const float KeyInsertDepth = KeyHeight * 0.3f; // how far the key slides into the keyhole: this part is hidden (tip + teeth)
+    private const float KeyTurnDone = 350f;               // degrees of "circle drawn" that unlock the chest
+    private const float KeyMinSegmentScreen = 0.012f;     // the finger must move this far (x screen height) to count as a step
+
+    private RectTransform keyTouch;       // invisible area over the whole page that catches the finger
+    private RectTransform keyPerspective; // squeezes the key, so it looks like it points into the chest
+    private RectTransform keyClip;        // hides the part of the key that is inside the lock
+    private RectTransform keyRotator;     // only used for the little tilt while the key moves into the lock
+    private Image keyImage;
+    private float keyTurnSum;             // how much the finger path has turned so far (degrees, + clockwise)
+    private float keyAngle;               // the same, 0 to 360, decides how far the key has turned around its own axis
+    private float keyInsertTilt;
+    private bool keyInserting;            // the key is still travelling into the lock: no turning yet
+    private bool keyGrabbed;              // a finger is down and draws
+    private Vector2 lastKeyPoint;         // last finger point that counted (screen pixels)
+    private float lastKeyHeading;         // direction of the last finger step
+    private bool hasKeyHeading;
+    private Coroutine keyBackRoutine;
+
     private static List<ShopChest> DefaultChests()
     {
         // TEMPORARY (to look at the full pictures): all chests only drop the finished stamp pictures.
@@ -263,17 +290,20 @@ public class ShopManager : MonoBehaviour
         titleText = NewText("Title", header, "Shop", 84f, TextColor, TextAlignmentOptions.Left);
         Stretch(titleText.rectTransform, TitleLeftMargin, 0f, 400f, 0f);
 
-        // Back arrow (top left): a plain "<" without a stem. Only visible in the detail view of a chest that is not bought yet.
-        RectTransform back = NewRect("BackButton", header);
-        back.anchorMin = new Vector2(0f, 0f);
-        back.anchorMax = new Vector2(0f, 1f);
-        back.pivot = new Vector2(0f, 0.5f);
-        back.anchoredPosition = new Vector2(BackLeftPadding, 0f);
-        back.sizeDelta = new Vector2(BackAreaWidth, 0f); // generous touch area: full header height
-        Image backTouch = back.gameObject.AddComponent<Image>();
-        backTouch.color = new Color(1f, 1f, 1f, 0f);
+        // Back button: floating round button at the top left, exactly like on the quest overview page
+        // (150 px, 50 from the left, 50 from the top, with a stronger shadow). Only visible in the detail view of a
+        // chest that is not bought yet. It is a child of the shop root (not of the header), so it can be drawn above the detail view.
+        RectTransform back = NewRect("BackButton", root);
+        back.anchorMin = back.anchorMax = new Vector2(0f, 1f);
+        back.pivot = new Vector2(0f, 0f);
+        back.anchoredPosition = new Vector2(50f, -200f);
+        back.sizeDelta = new Vector2(150f, 150f);
+        Image backDisc = back.gameObject.AddComponent<Image>();
+        backDisc.sprite = UiSprites.Disc();
+        backDisc.color = CardColor;
+        SoftShadow.Add(backDisc.gameObject, false, PlaceDetailsManager.BackButtonShadow); // follows the round shape of the disc
         backButton = back.gameObject.AddComponent<Button>();
-        backButton.targetGraphic = backTouch;
+        backButton.targetGraphic = backDisc;
         backButton.transition = Selectable.Transition.None;
         backButton.onClick.AddListener(ShowGrid);
         Image backIcon = NewImage("Icon", back, UiSprites.Chevron(), TextColor);
@@ -470,6 +500,8 @@ public class ShopManager : MonoBehaviour
         chestButton.transition = Selectable.Transition.None;
         chestButton.onClick.AddListener(OnChestPressed);
 
+        BuildKeyUi();
+
         // The ONE light of the opened chest: a golden glow in the opening. Drawn above the chest but below the stamp.
         lightImage = NewImage("Light", chestArea, GetGlowSprite(), new Color(1f, 1f, 1f, 0f)); // colour is set per chest in ShowDetail
         lightImage.raycastTarget = false;
@@ -530,22 +562,24 @@ public class ShopManager : MonoBehaviour
     {
         detailView.SetActive(false);
         gridView.SetActive(true);
-        SetBackButtonVisible(false); // the arrow lives in the header, so the detail view cannot hide it by itself
+        titleText.gameObject.SetActive(true); // the "Shop" title belongs to the shop page only
+        SetBackButtonVisible(false); // it lives outside the detail view, so the detail view cannot hide it by itself
         currentChest = null;
         RefreshGold();
     }
 
-    // Shows or hides the back arrow in the header; the "Shop" title makes room for it
+    // Shows or hides the floating back button
     private void SetBackButtonVisible(bool visible)
     {
         backButton.gameObject.SetActive(visible);
-        titleText.rectTransform.offsetMin = new Vector2(visible ? TitleLeftMarginWithBack : TitleLeftMargin, 0f);
+        if (visible) backButton.transform.SetAsLastSibling(); // above the detail view, so it can be tapped
     }
 
     private void ShowDetail(ShopChest chest, bool alreadyBought)
     {
         currentChest = chest;
         pressCount = 0;
+        titleText.gameObject.SetActive(false); // no "Shop" title on the chest page
 
         gridView.SetActive(false);
         detailView.SetActive(true);
@@ -564,6 +598,7 @@ public class ShopManager : MonoBehaviour
         lightImage.rectTransform.localScale = Vector3.one;
         lightImage.rectTransform.anchoredPosition = new Vector2(0f, ChestOpeningY);
         stampImage.gameObject.SetActive(false);
+        HideKeyUi();
         actionButton.transform.localRotation = Quaternion.identity;
         actionButton.transform.localScale = Vector3.one;
         if (rewardButtons != null)
@@ -605,8 +640,9 @@ public class ShopManager : MonoBehaviour
         state = ChestState.Bought;
         pressCount = 0;
         infoText.color = CardColor; // light text, because the background gets dark now
-        infoText.text = "Press on the chest to open it";
+        infoText.text = "Draw a circle in the air\nto turn the key";
         actionButton.gameObject.SetActive(false);
+        ShowKeyUi(animate);
         SetBackButtonVisible(false); // the chest is paid for, so the player should open it now
 
         // The chest name disappears and the chest moves up a bit towards the middle
@@ -833,16 +869,229 @@ public class ShopManager : MonoBehaviour
     {
         if (state != ChestState.Bought) return;
 
-        pressCount++;
-        if (pressCount < PressesToOpen)
+        // The chest only opens with the key now: a tap just wiggles it
+        StartShake(chestRect, 4f, 0.35f, 4);
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Key: turn it in a circle to open the chest
+    // ------------------------------------------------------------------------------------------
+
+    private void BuildKeyUi()
+    {
+        // Catches the finger anywhere on the page, so the circle can be drawn "in the air"
+        Image touch = NewImage("KeyTouch", chestArea, null, new Color(1f, 1f, 1f, 0f));
+        keyTouch = touch.rectTransform;
+        keyTouch.sizeDelta = new Vector2(4000f, 4000f);
+        EventTrigger trigger = touch.gameObject.AddComponent<EventTrigger>();
+        AddKeyTrigger(trigger, EventTriggerType.PointerDown, OnKeyDown);
+        AddKeyTrigger(trigger, EventTriggerType.Drag, OnKeyDrag);
+        AddKeyTrigger(trigger, EventTriggerType.PointerUp, OnKeyUp);
+
+        // Perspective: this node sits in the keyhole and squeezes the key vertically, so it looks like it points into the chest
+        keyPerspective = NewRect("KeyPerspective", chestArea);
+        keyPerspective.sizeDelta = Vector2.zero;
+        keyPerspective.anchoredPosition = LockCenter;
+
+        // Everything below the keyhole is cut off: a key that is pushed in disappears into the lock
+        keyClip = NewRect("KeyClip", keyPerspective);
+        keyClip.pivot = new Vector2(0.5f, 0f);
+        keyClip.sizeDelta = new Vector2(900f, 1000f);
+        keyClip.anchoredPosition = Vector2.zero;
+        keyClip.gameObject.AddComponent<RectMask2D>();
+
+        keyRotator = NewRect("KeyRotator", keyClip);
+        keyRotator.anchorMin = keyRotator.anchorMax = new Vector2(0.5f, 0f); // bottom edge of the clip = the keyhole
+        keyRotator.anchoredPosition = Vector2.zero;
+        keyRotator.sizeDelta = Vector2.zero;
+
+        Sprite keySprite = LoadSprite("Shop/key");
+        if (keySprite == null) Debug.LogWarning("ShopManager: Resources/Shop/key is missing.");
+        keyImage = NewImage("Key", keyRotator, keySprite, Color.white);
+        keyImage.preserveAspect = true;
+        keyImage.raycastTarget = false;
+        RectTransform keyRect = keyImage.rectTransform;
+        keyRect.pivot = KeyPivot;
+        keyRect.sizeDelta = new Vector2(KeyHeight * KeyAspect, KeyHeight);
+        keyRect.anchoredPosition = Vector2.zero;
+        UiKit.AddPictureShadow(keyImage.gameObject);
+
+        HideKeyUi();
+    }
+
+    private static void AddKeyTrigger(EventTrigger trigger, EventTriggerType type, Action<PointerEventData> action)
+    {
+        EventTrigger.Entry entry = new EventTrigger.Entry { eventID = type };
+        entry.callback.AddListener(data => action((PointerEventData)data));
+        trigger.triggers.Add(entry);
+    }
+
+    private void ShowKeyUi(bool animate)
+    {
+        if (keyBackRoutine != null) StopCoroutine(keyBackRoutine);
+        keyAngle = 0f;
+        keyTurnSum = 0f;
+        keyGrabbed = false;
+
+        keyTouch.gameObject.SetActive(true);
+        keyPerspective.gameObject.SetActive(true);
+        SetAlpha(keyImage, 1f);
+
+        if (animate)
         {
-            infoText.text = "Press again!";
-            StartShake(chestRect, 5f + pressCount * 3f, 0.4f, 5);
+            SetAlpha(keyImage, 0f); // no flash before the first frame of the flight
+            keyImage.rectTransform.anchoredPosition = Vector2.zero;
+            keyPerspective.localScale = new Vector3(1.6f, 1.6f, 1f);
+            keyPerspective.anchoredPosition = LockCenter + new Vector2(0f, 240f);
+            StartCoroutine(InsertKeyRoutine());
         }
         else
         {
-            StartCoroutine(OpenRoutine());
+            keyInserting = false;
+            keyInsertTilt = 0f;
+            keyPerspective.anchoredPosition = LockCenter;
+            keyPerspective.localScale = new Vector3(1f, KeySquash, 1f);
+            keyImage.rectTransform.anchoredPosition = new Vector2(0f, -KeyInsertDepth);
+            ApplyKeyAngle();
         }
+    }
+
+    // 1. The key fades in and floats above the chest (big, in the middle of the page).
+    // 2. It glides to the keyhole, gets smaller and tilts away from us (squeezed), and
+    // 3. slides into the lock along its own axis: its tip and teeth disappear behind the keyhole.
+    private IEnumerator InsertKeyRoutine()
+    {
+        keyInserting = true;
+        Vector2 floatPosition = LockCenter + new Vector2(0f, 240f);
+        const float FloatScale = 1.6f;
+
+        // 1. Float in
+        yield return StartCoroutine(UiTween.Run(0.6f, t =>
+        {
+            keyPerspective.localScale = new Vector3(FloatScale, FloatScale, 1f);
+            keyPerspective.anchoredPosition = floatPosition + new Vector2(0f, Mathf.Sin(t * Mathf.PI * 2f) * 12f);
+            keyInsertTilt = Mathf.Sin(t * Mathf.PI * 2f) * 4f;
+            keyImage.rectTransform.anchoredPosition = Vector2.zero;
+            SetAlpha(keyImage, Mathf.Clamp01(t * 2.5f));
+            ApplyKeyAngle();
+        }, keyImage));
+
+        // 2 + 3. Into the lock
+        yield return StartCoroutine(UiTween.Run(KeyInsertDuration, t =>
+        {
+            float e = UiTween.SmoothStep(Mathf.Clamp01(t / 0.65f)); // glide first ...
+            float scale = Mathf.Lerp(FloatScale, 1f, e);
+            keyPerspective.localScale = new Vector3(scale, scale * Mathf.Lerp(1f, KeySquash, e), 1f);
+            keyPerspective.anchoredPosition = Vector2.Lerp(floatPosition, LockCenter, e);
+            keyInsertTilt = Mathf.Lerp(0f, -10f, Mathf.Sin(e * Mathf.PI)); // a small lean on the way
+            float slide = UiTween.SmoothStep(Mathf.Clamp01((t - 0.55f) / 0.45f)); // ... then push in
+            keyImage.rectTransform.anchoredPosition = new Vector2(0f, -KeyInsertDepth * slide);
+            ApplyKeyAngle();
+        }, keyImage));
+
+        keyPerspective.anchoredPosition = LockCenter;
+        keyPerspective.localScale = new Vector3(1f, KeySquash, 1f);
+        keyInsertTilt = 0f;
+        keyImage.rectTransform.anchoredPosition = new Vector2(0f, -KeyInsertDepth);
+        SetAlpha(keyImage, 1f);
+        ApplyKeyAngle();
+        keyInserting = false;
+    }
+    private void HideKeyUi()
+    {
+        if (keyBackRoutine != null) StopCoroutine(keyBackRoutine);
+        keyGrabbed = false;
+        keyInserting = false;
+        if (keyTouch != null) keyTouch.gameObject.SetActive(false);
+        if (keyPerspective != null) keyPerspective.gameObject.SetActive(false);
+    }
+
+    // The key turns around its own long axis, like a real key in a lock. Seen from the front that means:
+    // it gets narrower (cos), is edge-on (very thin) after a quarter turn and mirrored after a half turn.
+    private void ApplyKeyAngle()
+    {
+        float radians = keyAngle * Mathf.Deg2Rad;
+        keyImage.rectTransform.localScale = new Vector3(Mathf.Cos(radians), 1f, 1f);
+        float shade = Mathf.Lerp(1f, 0.72f, Mathf.Abs(Mathf.Sin(radians))); // darker while it is turned away
+        Color c = keyImage.color;
+        keyImage.color = new Color(shade, shade, shade, c.a);
+        keyRotator.localRotation = Quaternion.Euler(0f, 0f, keyInsertTilt);
+    }
+
+    private void OnKeyDown(PointerEventData eventData)
+    {
+        keyGrabbed = false;
+        if (state != ChestState.Bought || keyInserting) return;
+
+        if (keyBackRoutine != null) StopCoroutine(keyBackRoutine);
+        keyGrabbed = true;
+        keyTurnSum = keyAngle; // continue where the key is
+        lastKeyPoint = eventData.position;
+        hasKeyHeading = false;
+    }
+
+    // The circle can be drawn anywhere: only how much the finger's direction keeps turning counts.
+    // A full circle turns the direction by 360 degrees. A straight line turns it by 0.
+    private void OnKeyDrag(PointerEventData eventData)
+    {
+        if (!keyGrabbed || state != ChestState.Bought || keyInserting) return;
+
+        Vector2 step = eventData.position - lastKeyPoint;
+        if (step.magnitude < KeyMinSegmentScreen * Screen.height) return; // ignore tiny wobbles
+        lastKeyPoint = eventData.position;
+
+        float heading = Mathf.Atan2(step.x, step.y) * Mathf.Rad2Deg; // 0 = up, clockwise
+        if (hasKeyHeading)
+        {
+            keyTurnSum = Mathf.Clamp(keyTurnSum + Mathf.DeltaAngle(lastKeyHeading, heading), -360f, 360f);
+            keyAngle = Mathf.Abs(keyTurnSum); // both directions work
+            ApplyKeyAngle();
+        }
+        lastKeyHeading = heading;
+        hasKeyHeading = true;
+
+        if (keyAngle >= KeyTurnDone)
+        {
+            keyGrabbed = false;
+            StartCoroutine(UnlockRoutine());
+        }
+    }
+
+    private void OnKeyUp(PointerEventData eventData)
+    {
+        keyGrabbed = false;
+        // Not turned all the way: the key turns back
+        if (state == ChestState.Bought && keyAngle > 0f)
+            keyBackRoutine = StartCoroutine(KeyBackRoutine());
+    }
+
+    private IEnumerator KeyBackRoutine()
+    {
+        float from = keyAngle;
+        yield return StartCoroutine(UiTween.Run(0.15f + 0.3f * (from / 360f), t =>
+        {
+            keyAngle = Mathf.Lerp(from, 0f, UiTween.SmoothStep(t));
+            ApplyKeyAngle();
+        }, keyImage));
+        keyAngle = 0f;
+        keyTurnSum = 0f;
+        ApplyKeyAngle();
+    }
+
+    // The circle is complete: the key finishes its turn, fades away and the chest opens
+    private IEnumerator UnlockRoutine()
+    {
+        state = ChestState.Opening;
+        keyTouch.gameObject.SetActive(false);
+        keyAngle = 360f;
+        ApplyKeyAngle();
+        infoText.text = "";
+
+        yield return new WaitForSeconds(0.15f);
+        yield return StartCoroutine(UiTween.Run(0.3f, t => SetAlpha(keyImage, 1f - t), keyImage));
+        HideKeyUi();
+
+        yield return StartCoroutine(OpenRoutine());
     }
 
     private IEnumerator OpenRoutine()
@@ -860,10 +1109,10 @@ public class ShopManager : MonoBehaviour
         chestRect.localRotation = Quaternion.identity;
 
         // 1. Chest shakes harder and harder
-        yield return StartCoroutine(UiTween.Run(0.8f, t =>
+        yield return StartCoroutine(UiTween.Run(0.45f, t =>
         {
             float amplitude = Mathf.Lerp(4f, 12f, t);
-            chestRect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.PI * 2f * 8f) * amplitude);
+            chestRect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.PI * 2f * 5f) * amplitude);
             chestRect.localScale = Vector3.one * Mathf.Lerp(1f, 1.1f, t);
         }));
         chestRect.localRotation = Quaternion.identity;
@@ -1011,7 +1260,7 @@ public class ShopManager : MonoBehaviour
         if (data == null) return;
 
         data.inventory.pendingChest = "";          // chest is used up ...
-        data.AddStamp(reward.colorHex, reward.path, 1); // ... and AddStamp saves both changes in one go
+        data.AddStamp(reward.colorHex, reward.path, 1, "From a loot box"); // ... and AddStamp saves both changes in one go
     }
 
     private void PrepareStamp(ShopStamp reward)
