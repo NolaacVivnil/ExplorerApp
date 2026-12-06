@@ -166,6 +166,7 @@ public class AreaPopulator : MonoBehaviour
     private const float QuestionFontSize = 58f;
     private const float QuestionTopMargin = 100f;    // distance from the top edge
     private const float QuestionSideMargin = 50f;    // distance from the left edge
+    private const float BackButtonRoom = 190f;       // region pages: the back button (150 wide, at the left edge) sits in front of the bubble
     private const float QuestionBubbleWidth = 590f;
     private const float QuestionBubbleHeight = 215f;
     private const float QuestionPadding = 40f;       // space between bubble edge and text
@@ -206,7 +207,9 @@ public class AreaPopulator : MonoBehaviour
         }
         rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
         rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(QuestionSideMargin, -QuestionTopMargin);
+        // Region pages have the back button at the top left (same top edge as the bubble), so the bubble starts right of it
+        float left = DataManager.Instance.selectedArea != -1 ? QuestionSideMargin + BackButtonRoom : QuestionSideMargin;
+        rect.anchoredPosition = new Vector2(left, -QuestionTopMargin);
         rect.sizeDelta = new Vector2(QuestionBubbleWidth, QuestionBubbleHeight);
 
         Image bubble = go.GetComponent<Image>();
@@ -265,7 +268,7 @@ public class AreaPopulator : MonoBehaviour
 
         // a longer text ("on Hong Kong Island?") makes the bubble wider instead of wrapping
         float wanted = label.GetPreferredValues(text, 10000f, 0f).x + 2f * QuestionPadding;
-        rect.sizeDelta = new Vector2(Mathf.Clamp(wanted, QuestionBubbleWidth, 1080f - 2f * QuestionSideMargin), QuestionBubbleHeight);
+        rect.sizeDelta = new Vector2(Mathf.Clamp(wanted, QuestionBubbleWidth, 1080f - left - QuestionSideMargin), QuestionBubbleHeight);
     }
 
     void OnCategoryClicked(string category)
