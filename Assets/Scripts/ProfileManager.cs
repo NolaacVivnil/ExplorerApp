@@ -24,6 +24,7 @@ public class ProfileManager : MonoBehaviour
     private const float LevelCardHeight = 270f;
     private const float RewardCardTop = 1190f;
     private const float RewardCardHeight = 250f;
+    private const float RewardCardAlpha = 0.12f; // how visible the grey reward card is (0 = invisible)
     private const float TestTop = 1480f;
 
     private const string DefaultSubtitle = "Keep exploring to level up!";
@@ -164,9 +165,9 @@ public class ProfileManager : MonoBehaviour
         RectTransform card = UiKit.NewRect("RewardCard", root);
         Image cardImage = card.gameObject.AddComponent<Image>();
         UiKit.MakeRounded(cardImage);
-        cardImage.color = UiKit.RewardCardColor;
+        // see-through greyish card (the parchment shines through), no shadow: it is a hint, not a button
+        cardImage.color = new Color(0.35f, 0.33f, 0.30f, RewardCardAlpha);
         cardImage.raycastTarget = false;
-        UiKit.AddCardShadow(card.gameObject);
         UiKit.PlaceTop(card, RewardCardTop, RewardCardHeight, SideMargin);
 
         rewardCaption = UiKit.NewText(font, "Caption", card, "REWARD FOR LEVEL 2", 30f, UiKit.Faded(UiKit.TextColor, 0.6f), TextAlignmentOptions.Center);

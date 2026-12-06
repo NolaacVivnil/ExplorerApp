@@ -172,6 +172,11 @@ public class QuestCompleteScreen : MonoBehaviour
         Image background = UiKit.NewImage("Background", root, parchment, parchment != null ? Color.white : UiKit.CardColor);
         UiKit.Stretch(background.rectTransform, 0f, 0f, 0f, 0f);
 
+        // Same light white veil over the parchment as on every page (see AppBackground)
+        Image veil = UiKit.NewImage("BackgroundVeil", root, null, new Color(1f, 1f, 1f, AppBackground.VeilAlpha));
+        veil.raycastTarget = false;
+        UiKit.Stretch(veil.rectTransform, 0f, 0f, 0f, 0f);
+
         // Parts 1 + 2 live in one container, so they can fade out together before the chest page
         RectTransform stage = UiKit.NewRect("Stage", root);
         UiKit.Stretch(stage, 0f, 0f, 0f, 0f);
@@ -184,7 +189,7 @@ public class QuestCompleteScreen : MonoBehaviour
         badge.Root.anchoredPosition = new Vector2(0f, -BadgeCenterStart);
         badgeGroup = Hidden(badge.Root);
 
-        titleText = UiKit.NewText(font, "Title", stage, "Route\n<color=#" + ColorUtility.ToHtmlStringRGB(UiKit.GreenColor) + ">" + placeName + "</color>\ncompleted!", 64f, UiKit.TextColor, TextAlignmentOptions.Center);
+        titleText = UiKit.NewText(font, "Title", stage, "<color=#" + ColorUtility.ToHtmlStringRGB(UiKit.GreenColor) + ">" + placeName + "</color>\ncompleted!", 64f, UiKit.TextColor, TextAlignmentOptions.Center);
         titleText.fontStyle = FontStyles.Bold;
         titleText.enableAutoSizing = true;   // never wraps into two lines: shrinks instead
         titleText.fontSizeMin = 30f;
@@ -194,8 +199,8 @@ public class QuestCompleteScreen : MonoBehaviour
         titleGroup = Hidden(titleText.rectTransform);
 
         // Fixed text above the XP (its size never changes, it only fades in)
-        TextMeshProUGUI intro = UiKit.NewText(font, "Intro", stage, "You explored the location\nand gained", 50f, UiKit.Faded(UiKit.TextColor, 0.7f), TextAlignmentOptions.Center);
-        intro.fontStyle = FontStyles.Bold;
+        TextMeshProUGUI intro = UiKit.NewText(font, "Intro", stage, "You gained", 50f, UiKit.Faded(UiKit.TextColor, 0.7f), TextAlignmentOptions.Center);
+        intro.fontStyle = FontStyles.Normal; // not bold
         UiKit.PlaceTop(intro.rectTransform, IntroTop + extraHeight * 0.05f, IntroHeight, SideMargin);
         introGroup = Hidden(intro.rectTransform);
 

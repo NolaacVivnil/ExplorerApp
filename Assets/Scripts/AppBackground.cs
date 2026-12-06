@@ -14,7 +14,7 @@ public static class AppBackground
     private const string ResourceName = "background-main";
     private const string ObjectName = "AppBackground";
     private const string VeilName = "AppBackgroundVeil";
-    private const float VeilAlpha = 0.25f; // 0 = parchment as it is, 1 = completely white
+    public const float VeilAlpha = 0.25f; // 0 = parchment as it is, 1 = completely white (public: the quest screen uses the same value)
 
     // Scenes with their own background: scene name -> file in Resources (without file ending).
     // All other scenes use ResourceName above.
@@ -24,7 +24,7 @@ public static class AppBackground
             { "Album", "background-album" },
         };
 
-    // Scenes that keep their own background (Map: blue water behind the map images)
+    // Scenes that keep their own background (Map: pastel blue water behind the map images)
     private static readonly System.Collections.Generic.HashSet<string> ExcludedScenes =
         new System.Collections.Generic.HashSet<string> { "Map" };
 

@@ -234,6 +234,8 @@ public class PlaceCardPopulator : MonoBehaviour
         StartCoroutine(MakeImageSquare(card, place, distanceText));
     }
 
+    private const float CompletedPictureAlpha = 0.55f; // completed route: how strong the picture still is (1 = unchanged)
+    private const float CompletedNameAlpha = 0.6f;     // and its name
     private const float NameFontSize = 44f;   // same as the chest names on the shop cards
     private const float ChipHeight = 60f;         // XP and distance chips on the picture
     private const float ChipFontSize = 34f;
@@ -320,7 +322,10 @@ public class PlaceCardPopulator : MonoBehaviour
     {
         RectTransform cardRect = (RectTransform)card.transform;
 
-        RectTransform xpChip = NewChip("XpChip", cardRect, "+" + XpFor(place) + " XP", UiKit.GreenColor);
+        // Completed: no "+200 XP" to chase any more, a quiet "Done" instead
+        RectTransform xpChip = place.completed
+            ? NewChip("XpChip", cardRect, "Done", UiKit.Faded(UiKit.TextColor, 0.55f))
+            : NewChip("XpChip", cardRect, "+" + XpFor(place) + " XP", UiKit.GreenColor);
         xpChip.anchorMin = xpChip.anchorMax = new Vector2(0f, 1f);
         xpChip.pivot = new Vector2(0f, 1f);
         xpChip.anchoredPosition = new Vector2(ChipMargin, -ChipMargin);
@@ -339,6 +344,22 @@ public class PlaceCardPopulator : MonoBehaviour
             distance.anchorMin = distance.anchorMax = new Vector2(1f, 1f);
             distance.pivot = new Vector2(1f, 0f);
             distance.anchoredPosition = new Vector2(-ChipMargin, -pictureHeight + ChipMargin);
+
+            // Completed route: the picture is faded, so the chip on it gets the same veil: a card-coloured layer of the
+            // same pill shape lies over the whole chip (background and text), as strong as the picture is faded.
+            if (place.completed)
+            {
+                RectTransform veil = UiKit.NewRect("FadeVeil", distance);
+                veil.gameObject.AddComponent<LayoutElement>().ignoreLayout = true; // not part of the chip's row
+                veil.anchorMin = Vector2.zero;
+                veil.anchorMax = Vector2.one;
+                veil.offsetMin = veil.offsetMax = Vector2.zero;
+                Image veilImage = veil.gameObject.AddComponent<Image>();
+                UiKit.MakeRounded(veilImage);
+                veilImage.pixelsPerUnitMultiplier = 48f / (ChipHeight / 2f); // same pill shape as the chip
+                veilImage.color = new Color(CardColor.r, CardColor.g, CardColor.b, 1f - CompletedPictureAlpha);
+                veilImage.raycastTarget = false;
+            }
         }
     }
 
@@ -374,6 +395,20 @@ public class PlaceCardPopulator : MonoBehaviour
 
         RectTransform imageRect = imageTransform as RectTransform;
         imageRect.sizeDelta = new Vector2(imageRect.sizeDelta.x, width);
+
+        // Completed route: picture and name a bit faded (not fully grey, so it does not look "locked").
+        // The picture becomes see-through over the cream card: lighter and less colourful, its rounded corners stay.
+        if (place.completed)
+        {
+            Image pictureImage = imageTransform.GetComponent<Image>();
+            if (pictureImage != null)
+                pictureImage.color = new Color(1f, 1f, 1f, CompletedPictureAlpha);
+
+            Transform nameTransform = card.transform.Find("NameText");
+            TMP_Text nameLabel = nameTransform != null ? nameTransform.GetComponent<TMP_Text>() : null;
+            if (nameLabel != null)
+                nameLabel.color = UiKit.Faded(nameLabel.color, CompletedNameAlpha);
+        }
 
         // Small shadow on the white part, directly under the picture, so the picture is clearly separated from the white area
         GameObject edge = new GameObject("PictureEdgeShadow", typeof(RectTransform), typeof(Image));
