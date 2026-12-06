@@ -25,6 +25,8 @@ public class QuizQuestion
 {
     public string question;
     public List<string> answers;
+    // Which answer is the right one (0 = the first in the list). Missing in older data = 0.
+    public int correctIndex;
 }
 
 [Serializable]
@@ -66,6 +68,8 @@ public class PlaceData
     public string image;
     public bool locked;
     public PlaceTasks tasks;
+    // true once the XP + reward of this route were paid out: after a reset the route can be played again, but pays nothing new
+    public bool rewardsClaimed;
 
     // Self-updating property: checks completion only for tasks actually present in the JSON
     public bool completed
@@ -119,6 +123,8 @@ public class StampItem
     public int amount;
     // When each single copy was collected (unix seconds, UTC), same order as the copies. Older saves have none (see BackfillStampDates).
     public List<long> obtained = new List<long>();
+    // Where each single copy came from (same order), e.g. "Reward for HKUST Jockey Club Hall" or "From a loot box". "" = unknown (older saves).
+    public List<string> sources = new List<string>();
 }
 
 [Serializable]
@@ -263,7 +269,7 @@ public class DataManager : MonoBehaviour
 #if UNITY_EDITOR
     // TEMP (Editor only, runs ONCE): old test runs saved every step as completed. This clears them in the save file,
     // so the steps have to be done again. To run it again, change the key (..._1 -> ..._2) or delete it in PlayerPrefs.
-    private const string TasksResetKey = "DataManager.TasksResetOnce_2";
+    private const string TasksResetKey = "DataManager.TasksResetOnce_3";
 
     private void ResetAllTasksOnce()
     {
@@ -299,7 +305,12 @@ public class DataManager : MonoBehaviour
         foreach (PlaceData saved in placeDatabase.places)
         {
             PlaceData current = fresh.places.Find(p => p.id == saved.id);
-            if (current != null) saved.image = current.image;
+            if (current == null) continue;
+            saved.image = current.image;
+
+            // Quiz questions are content, not progress: changes in places.json also reach an existing save
+            if (saved.tasks != null && saved.tasks.quiz != null && current.tasks != null && current.tasks.quiz != null)
+                saved.tasks.quiz.questions = current.tasks.quiz.questions;
         }
     }
 
@@ -443,7 +454,7 @@ public class DataManager : MonoBehaviour
     }
 
     // Helper: Manage Stamps
-    public void AddStamp(string color, string path, int amount)
+    public void AddStamp(string color, string path, int amount, string source = "")
     {
         StampItem existingStamp = inventory.stamps.Find(s => s.color == color && s.path == path);
         if (existingStamp != null)
@@ -461,6 +472,11 @@ public class DataManager : MonoBehaviour
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         while (existingStamp.obtained.Count < existingStamp.amount - amount) existingStamp.obtained.Add(now);
         for (int i = 0; i < amount; i++) existingStamp.obtained.Add(now);
+
+        // ... and where it came from (older copies without a source get "")
+        if (existingStamp.sources == null) existingStamp.sources = new List<string>();
+        while (existingStamp.sources.Count < existingStamp.amount - amount) existingStamp.sources.Add("");
+        for (int i = 0; i < amount; i++) existingStamp.sources.Add(source ?? "");
 
         SaveInventory();
     }
@@ -495,6 +511,11 @@ public class DataManager : MonoBehaviour
                 int remove = Mathf.Min(amount, existingStamp.obtained.Count);
                 existingStamp.obtained.RemoveRange(existingStamp.obtained.Count - remove, remove);
             }
+            if (existingStamp.sources != null)
+            {
+                int removeSources = Mathf.Min(amount, existingStamp.sources.Count);
+                existingStamp.sources.RemoveRange(existingStamp.sources.Count - removeSources, removeSources);
+            }
             if (existingStamp.amount <= 0)
             {
                 inventory.stamps.Remove(existingStamp);
@@ -505,7 +526,7 @@ public class DataManager : MonoBehaviour
         return false;
     }
 
-    public void ClaimReward(string rewardString)
+    public void ClaimReward(string rewardString, string source = "")
     {
         if (string.IsNullOrEmpty(rewardString)) return;
 
@@ -543,7 +564,7 @@ public class DataManager : MonoBehaviour
                         string path = parts[2];
                         if (int.TryParse(parts[3], out int stampAmount))
                         {
-                            AddStamp(color, path, stampAmount);
+                            AddStamp(color, path, stampAmount, source);
                             if (PopUpManager.Instance != null) {
                                 PopUpManager.Instance.StampPopUp(color, path);
                             }
