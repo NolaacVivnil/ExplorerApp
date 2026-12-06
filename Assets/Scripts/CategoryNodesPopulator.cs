@@ -39,6 +39,14 @@ public class CategoryNodesPopulator : MonoBehaviour
         image.raycastTarget = false; // taps go to the button as before
     }
 
+    // Soft shadow behind a category circle. The circle's own image uses a special rounded-corner material, so a shadow
+    // directly on it would be cut wrongly. Instead: a white rounded square with the same size sits right behind the circle
+    // (the circle covers it completely) and carries the shadow.
+    public static void AddShadowBehind(GameObject node)
+    {
+        UiKit.AddShadowBehind(node, BorderCornerRadius * 350f); // corner radius of the circles: 150
+    }
+
     void PopulateCategories()
     {
         if (DataManager.Instance == null || DataManager.Instance.placeDatabase == null)

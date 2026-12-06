@@ -116,6 +116,7 @@ public class AreaPopulator : MonoBehaviour
             {
                 CategoryNodesPopulator.AddWhiteBorder(catNode);
                 catNode.transform.localScale = Vector3.one * homeNodeScale;
+                CategoryNodesPopulator.AddShadowBehind(catNode);
             }
             
             TMP_Text catText = catNode.GetComponentInChildren<TMP_Text>();
@@ -164,7 +165,7 @@ public class AreaPopulator : MonoBehaviour
     // Question at the top of the Home screen: "Where to next," on the left, "explorer?" on the next line, both left-aligned
     private const float QuestionFontSize = 58f;
     private const float QuestionTopMargin = 70f;     // distance from the top edge
-    private const float QuestionSideMargin = 60f;    // distance from the left edge
+    private const float QuestionSideMargin = 50f;    // distance from the left edge
     private const float QuestionBubbleWidth = 590f;
     private const float QuestionBubbleHeight = 215f;
     private const float QuestionPadding = 40f;       // space between bubble edge and text
@@ -188,6 +189,7 @@ public class AreaPopulator : MonoBehaviour
         UiKit.MakeRounded(bubble);
         bubble.color = Color.white;
         bubble.raycastTarget = false; // do not block taps
+        UiKit.AddCardShadow(go);      // same soft shadow as the white cards in the shop and album
 
         // WhatsApp has a sharp corner where the tail sits: a white square fills the rounded top-left corner (radius 48),
         // otherwise the triangle looks cut off next to the curve
@@ -216,6 +218,7 @@ public class AreaPopulator : MonoBehaviour
         tailImage.sprite = UiSprites.TailTriangle();
         tailImage.color = Color.white;
         tailImage.raycastTarget = false;
+        UiKit.AddCardShadow(tailGo);
 
         // text inside the bubble
         GameObject textGo = new GameObject("Text", typeof(RectTransform));
