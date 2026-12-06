@@ -19,7 +19,7 @@ public class PlaceStartManager : MonoBehaviour
         { "arrive", "Physically arrive!" },
         { "photo", "Take a photo!" },
         { "quiz", "Take a quiz!" },
-        { "reward", "Complete this route and claim rewards" }
+        { "reward", "Complete and claim rewards" }
     };
 
     private readonly Dictionary<string, string> taskIconMapping = new Dictionary<string, string>()
@@ -179,6 +179,13 @@ public class PlaceStartManager : MonoBehaviour
         // Header: picture on top with the white name on it (like the category pages), back button at the top
         StyleHeader();
 
+        // Three-dots menu at the top right: "Reset status"
+        if (nameText != null)
+        {
+            RouteResetMenu.Build(nameText.canvas.rootCanvas.transform, nameText.font,
+                () => currentPlace != null && (currentPlace.rewardsClaimed || currentPlace.completed), ResetRoute);
+        }
+
         // 3. Populate ScrollView Content with tasks
         PopulateTasks();
     }
@@ -228,14 +235,14 @@ public class PlaceStartManager : MonoBehaviour
         fit.aspectRatio = sprite.rect.width / sprite.rect.height;
 
         // Dark fade at the bottom so the white text can be read
-        Image fade = UiKit.NewImage("Fade", banner, UiKit.FadeDownSprite(), new Color(0f, 0f, 0f, 0.8f));
+        Image fade = UiKit.NewImage("Fade", banner, UiKit.FadeDownSprite(), new Color(0f, 0f, 0f, 0.95f)); // strong enough for the white name
         fade.raycastTarget = false;
         RectTransform fadeRect = fade.rectTransform;
         fadeRect.anchorMin = new Vector2(0f, 0f);
         fadeRect.anchorMax = new Vector2(1f, 0f);
         fadeRect.pivot = new Vector2(0.5f, 0.5f);
-        fadeRect.sizeDelta = new Vector2(0f, height * 0.65f);
-        fadeRect.anchoredPosition = new Vector2(0f, height * 0.65f * 0.5f);
+        fadeRect.sizeDelta = new Vector2(0f, height * 0.85f);
+        fadeRect.anchoredPosition = new Vector2(0f, height * 0.85f * 0.5f);
         fadeRect.localScale = new Vector3(1f, -1f, 1f); // the sprite is dark at the top: flipped = dark at the bottom
 
         // The name moves from the old header onto the banner: white, bottom left
@@ -245,7 +252,17 @@ public class PlaceStartManager : MonoBehaviour
         nameRect.anchorMax = new Vector2(1f, 0f);
         nameRect.pivot = new Vector2(0.5f, 0f);
         nameRect.sizeDelta = new Vector2(-2f * HeaderTitleMargin, 220f);
-        nameRect.anchoredPosition = new Vector2(0f, 40f);
+        nameRect.anchoredPosition = new Vector2(0f, 40f + 56f); // above the progress line
+
+        // "2 of 4 done" under the name
+        progressLabel = UiKit.NewText(nameText.font, "ProgressLabel", banner, "", 38f, new Color(1f, 1f, 1f, 0.9f), TextAlignmentOptions.BottomLeft);
+        progressLabel.raycastTarget = false;
+        RectTransform progressRect = progressLabel.rectTransform;
+        progressRect.anchorMin = new Vector2(0f, 0f);
+        progressRect.anchorMax = new Vector2(1f, 0f);
+        progressRect.pivot = new Vector2(0.5f, 0f);
+        progressRect.sizeDelta = new Vector2(-2f * HeaderTitleMargin, 56f);
+        progressRect.anchoredPosition = new Vector2(0f, 40f);
         nameText.alignment = TextAlignmentOptions.BottomLeft;
         nameText.color = Color.white;
         nameText.fontStyle = FontStyles.Bold;
@@ -315,12 +332,76 @@ public class PlaceStartManager : MonoBehaviour
             });
         }
 
+        // room below the last step: it must not hide behind the bottom navigation
+        VerticalLayoutGroup listLayout = contentContainer.GetComponent<VerticalLayoutGroup>();
+        if (listLayout != null && listLayout.padding.bottom < ListBottomSpace)
+            listLayout.padding = new RectOffset(listLayout.padding.left, listLayout.padding.right, listLayout.padding.top, (int)ListBottomSpace);
+
+        // a little air between the picture and the first circle (plus room for the info banner if everything is done)
+        RefreshTaskStates();
+        bool allDone = activeTaskKeys.Count > 0 && CurrentTaskIndex() >= activeTaskKeys.Count;
+        float topSpace = ListTopSpace + (allDone ? InfoBannerHeight + InfoBannerGap : 0f);
+        if (listLayout != null && listLayout.padding.top < topSpace)
+        {
+            int oldTop = listLayout.padding.top;
+            listLayout.padding = new RectOffset(listLayout.padding.left, listLayout.padding.right, (int)topSpace, listLayout.padding.bottom);
+
+            // The sine wave is calculated from the distance to the top (padding included): more padding would shift the
+            // wave and the circles would sit left / right differently than before. So the phase is moved back by exactly
+            // that distance: every circle stays on its old left / right position, just further down.
+            SineWaveVerticalLayout wave = listLayout as SineWaveVerticalLayout;
+            if (wave != null)
+                wave.phaseOffset -= (listLayout.padding.top - oldTop) * wave.frequency;
+        }
+        if (allDone)
+            AddCompletedInfoBanner();
         StartCoroutine(BuildTrails());
     }
+
+    private const float ListTopSpace = 70f;
+    private const float InfoBannerHeight = 110f;
+    private const float InfoBannerGap = 50f;        // space between the info banner and the first circle
+    private const float InfoBannerSideMargin = 50f;
+
+    // Everything done: a slightly red info banner at the top of the list
+    private void AddCompletedInfoBanner()
+    {
+        // The list is a SineWaveVerticalLayout: every normal child would be moved along the wave AND the first child decides
+        // how wide the wave may be. So the banner is NOT a layout child (ignoreLayout); the room for it is reserved
+        // through the top padding of the list (see PopulateTasks).
+        RectTransform card = UiKit.NewRect("CompletedInfo", contentContainer);
+        card.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        card.anchorMin = new Vector2(0f, 1f);
+        card.anchorMax = new Vector2(1f, 1f);
+        card.pivot = new Vector2(0.5f, 1f);
+        card.offsetMin = new Vector2(InfoBannerSideMargin, -(ListTopSpace + InfoBannerHeight));
+        card.offsetMax = new Vector2(-InfoBannerSideMargin, -ListTopSpace);
+        Image background = card.gameObject.AddComponent<Image>();
+        UiKit.MakeRounded(background);
+        background.pixelsPerUnitMultiplier = 48f / 36f; // corner radius 36
+        background.color = new Color(UiKit.RedColor.r, UiKit.RedColor.g, UiKit.RedColor.b, 0.16f);
+        background.raycastTarget = false;
+
+        TextMeshProUGUI text = UiKit.NewText(nameText != null ? nameText.font : null, "Text", card,
+            "You already completed this route", 38f, UiKit.RedColor, TextAlignmentOptions.Center);
+        text.fontStyle = FontStyles.Bold;
+        text.raycastTarget = false;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.enableAutoSizing = true;
+        text.fontSizeMax = 38f;
+        text.fontSizeMin = 26f;
+        text.rectTransform.anchorMin = Vector2.zero;
+        text.rectTransform.anchorMax = Vector2.one;
+        text.rectTransform.offsetMin = new Vector2(20f, 0f);
+        text.rectTransform.offsetMax = new Vector2(-20f, 0f);
+    }
+
+    private const float ListBottomSpace = 260f;
 
     // ---- Boar tracks between the steps: appear (one by one) once the step before them is completed ----
 
     private readonly List<BoarTrail> trails = new List<BoarTrail>();
+    private readonly HashSet<int> doneTrails = new HashSet<int>(); // trails that already belong to a completed step
 
     // trails[i] connects task i and task i + 1 and belongs to task i
     private IEnumerator BuildTrails()
@@ -340,6 +421,7 @@ public class PlaceStartManager : MonoBehaviour
 
         foreach (BoarTrail old in trails) if (old != null) Destroy(old.gameObject);
         trails.Clear();
+        doneTrails.Clear();
 
         for (int i = 0; i < instantiatedTaskObjects.Count - 1; i++)
         {
@@ -357,12 +439,146 @@ public class PlaceStartManager : MonoBehaviour
     // Shows the trail after every completed step (animated for a step that was just completed)
     private void RefreshTrails(bool animate)
     {
+        // The whole way is always there, but only the walked part is in full colour:
+        // done step -> full, the way from the current step to the next -> half, everything further -> faint
+        int current = CurrentTaskIndex();
         for (int i = 0; i < trails.Count && i < activeTaskKeys.Count; i++)
         {
             if (trails[i] == null) continue;
-            if (GetTaskCompletedState(activeTaskKeys[i])) trails[i].Show(animate);
-            else trails[i].Hide();
+            bool done = GetTaskCompletedState(activeTaskKeys[i]);
+
+            if (done)
+            {
+                // Way from the finished step i to step i+1. Only there once step i is done.
+                // Leads to the current step = brown; to a step that is done as well = walked (green with veil).
+                bool walked = i + 1 < activeTaskKeys.Count && GetTaskCompletedState(activeTaskKeys[i + 1]);
+                trails[i].SetDone(walked);
+                if (!doneTrails.Contains(i))
+                {
+                    doneTrails.Add(i);
+                    trails[i].Show(animate);
+                }
+            }
+            else
+            {
+                // the way to a step that cannot be started yet is not shown at all
+                trails[i].Hide();
+                doneTrails.Remove(i);
+            }
         }
+    }
+
+    private const float TrailNextStrength = 0.45f;
+    private const float TrailFarStrength = 0.18f;
+
+    // Index of the first step that is not done yet (= the "current" one); Count if everything is done
+    private int CurrentTaskIndex()
+    {
+        for (int i = 0; i < activeTaskKeys.Count; i++)
+            if (!GetTaskCompletedState(activeTaskKeys[i])) return i;
+        return activeTaskKeys.Count;
+    }
+
+    // ---- Look of the step circles: done = greyed + check badge, current (only one) = green, upcoming = light ----
+
+    private static readonly Color DoneCircleColor = BoarTrail.DoneGreen; // same bright green + white veil as the tracks
+    private static readonly Color UpcomingCircleColor = new Color32(0xE6, 0xDE, 0xD3, 255);
+    private static readonly Color UpcomingIconColor = new Color(0.08f, 0.07f, 0.06f, 0.45f);
+    private const float DoneBadgeSize = 76f; // same size as the check on the place cards
+    private TMP_Text progressLabel; // "2 of 4 done" in the banner
+
+    private void RefreshTaskStates()
+    {
+        int current = CurrentTaskIndex();
+        int doneCount = 0;
+        for (int i = 0; i < instantiatedTaskObjects.Count && i < activeTaskKeys.Count; i++)
+        {
+            GameObject obj = instantiatedTaskObjects[i];
+            if (obj == null) continue;
+
+            bool done = GetTaskCompletedState(activeTaskKeys[i]);
+            bool isCurrent = i == current;
+            if (done) doneCount++;
+
+            // Steps that cannot be started yet are not tappable (a disabled component also keeps the circle colour untouched)
+            Button circleButton = obj.GetComponent<Button>();
+            if (circleButton != null) circleButton.enabled = done || isCurrent;
+
+            Image circle = obj.GetComponent<Image>();
+            if (circle != null) circle.color = done ? DoneCircleColor : (isCurrent ? UiKit.GreenColor : UpcomingCircleColor);
+
+            if (obj.transform.childCount > 0)
+            {
+                Image icon = obj.transform.GetChild(0).GetComponent<Image>();
+                if (icon != null) icon.color = (done || isCurrent) ? Color.white : UpcomingIconColor;
+            }
+
+            Transform badge = obj.transform.Find("DoneBadge");
+            if (badge != null) badge.gameObject.SetActive(done);
+        }
+
+        if (progressLabel != null)
+            progressLabel.text = doneCount + " of " + activeTaskKeys.Count + " done";
+    }
+
+    // Small green disc with a white check at the top right of the circle (the same check as on the place cards)
+    private static void AddDoneBadge(GameObject taskObj)
+    {
+        RectTransform root = UiKit.NewRect("DoneBadge", taskObj.transform);
+        root.anchorMin = root.anchorMax = new Vector2(1f, 1f);
+        root.pivot = new Vector2(0.5f, 0.5f);
+        float radius = ((RectTransform)taskObj.transform).sizeDelta.x * 0.5f;
+        float inset = radius * (1f - 0.7071f); // the point on the circle at 45 degrees, seen from the corner of its square
+        root.anchoredPosition = new Vector2(-inset, -inset);
+        root.sizeDelta = new Vector2(DoneBadgeSize, DoneBadgeSize);
+
+        Image disc = UiKit.CenteredImage("Disc", root, UiSprites.Disc(), UiKit.GreenColor, DoneBadgeSize);
+        UiKit.CenteredImage("Check", root, UiSprites.Check(), Color.white, DoneBadgeSize * 0.62f);
+        UiKit.AddCardShadow(disc.gameObject);
+        foreach (Graphic graphic in root.GetComponentsInChildren<Graphic>()) graphic.raycastTarget = false; // the circle stays tappable
+    }
+
+    // "Open in Maps": small white pill next to the first step (replaces the round blue compass button)
+    private void AddMapsChip(GameObject taskObj)
+    {
+        TMP_FontAsset font = nameText != null ? nameText.font : null;
+        const float height = 116f;
+
+        RectTransform chip = UiKit.NewRect("MapsChip", taskObj.transform);
+        chip.anchorMin = chip.anchorMax = new Vector2(1f, 0.5f);
+        chip.pivot = new Vector2(0f, 0.5f);
+        chip.anchoredPosition = new Vector2(30f, 0f);
+        chip.sizeDelta = new Vector2(0f, height);
+
+        Image background = chip.gameObject.AddComponent<Image>();
+        UiKit.MakeRounded(background);
+        background.pixelsPerUnitMultiplier = 48f / (height / 2f); // pill
+        background.color = Color.white;
+        UiKit.AddCardShadow(chip.gameObject);
+
+        HorizontalLayoutGroup layout = chip.gameObject.AddComponent<HorizontalLayoutGroup>();
+        layout.padding = new RectOffset(52, 52, 0, 0);
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+        ContentSizeFitter fitter = chip.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        TextMeshProUGUI label = UiKit.NewText(font, "Text", chip, "Open in Maps", 54f, UiKit.TextColor, TextAlignmentOptions.Center);
+        label.fontStyle = FontStyles.Bold;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.raycastTarget = false;
+
+        Button button = chip.gameObject.AddComponent<Button>();
+        button.targetGraphic = background;
+        button.transition = Selectable.Transition.None;
+        button.onClick.AddListener(() =>
+        {
+            if (currentPlace != null && !string.IsNullOrEmpty(currentPlace.link))
+                Application.OpenURL(currentPlace.link);
+        });
     }
 
     private bool GetTaskCompletedState(string taskKey)
@@ -423,7 +639,10 @@ public class PlaceStartManager : MonoBehaviour
                 string iconName;
                 if (taskIconMapping.TryGetValue(taskKey, out iconName))
                 {
-                    Sprite iconSprite = Resources.Load<Sprite>("Icons/" + iconName);
+                    // Own hand-drawn icon first: Resources/Icons/step-arrive.png, step-photo.png, step-quiz.png, step-reward.png
+                    // (white drawing, transparent background). Not there yet -> the old icon.
+                    Sprite iconSprite = Resources.Load<Sprite>("Icons/step-" + taskKey);
+                    if (iconSprite == null) iconSprite = Resources.Load<Sprite>("Icons/" + iconName);
                     if (iconSprite != null)
                     {
                         childImage.sprite = iconSprite;
@@ -446,27 +665,9 @@ public class PlaceStartManager : MonoBehaviour
         // the spacer stays directly behind the circle)
         UiKit.AddShadowBehind(taskObj, ((RectTransform)taskObj.transform).sizeDelta.x * 0.5f, true);
 
-        // Instantiate MapsLinkPrefab as a child of the taskPrefab if it's the "arrive" task
-        if (taskKey == "arrive" && mapsLinkPrefab != null)
-        {
-            GameObject mapsLinkObj = Instantiate(mapsLinkPrefab, taskObj.transform);
-            UiKit.AddShadowBehind(mapsLinkObj, Mathf.Max(20f, ((RectTransform)mapsLinkObj.transform).sizeDelta.x * 0.5f));
-            Button mapsButton = mapsLinkObj.GetComponent<Button>();
-
-            if (mapsButton != null)
-            {
-                mapsButton.onClick.RemoveAllListeners();
-                mapsButton.onClick.AddListener(() =>
-                {
-                    if (!string.IsNullOrEmpty(currentPlace.link))
-                    {
-                        Application.OpenURL(currentPlace.link);
-                    }
-                });
-            }
-            else
-                Debug.LogWarning("MapsLinkPrefab does not have a Button component attached directly.");
-        }
+        // Check badge (shown for done steps) and the Maps chip at the first step
+        AddDoneBadge(taskObj);
+        if (taskKey == "arrive") AddMapsChip(taskObj);
 
         // Add listener to TaskPrefab button property
         Button taskButton = taskObj.GetComponent<Button>();
@@ -500,14 +701,23 @@ public class PlaceStartManager : MonoBehaviour
                         return;
                     }
 
+                    // Darken the page behind the bubble (like behind the chest): fades in, is removed together with the popup
+                    Color dimBase = PopUpManager.ViewerBackgroundColor;
+                    Image popupDim = UiKit.NewImage("PopupDim", canvasTransform, null, new Color(dimBase.r, dimBase.g, dimBase.b, 0f));
+                    UiKit.Stretch(popupDim.rectTransform, 0f, 0f, 0f, 0f);
+                    popupDim.raycastTarget = false;
+                    popupDim.transform.SetAsLastSibling();
+                    StartCoroutine(UiTween.Run(0.3f, t => popupDim.color = new Color(dimBase.r, dimBase.g, dimBase.b, PopupDimAlpha * t), popupDim));
+
                     GameObject popupObj = Instantiate(taskPopUpPrefab, canvasTransform);
+                    popupObj.AddComponent<DestroyWithPopup>().other = popupDim.gameObject;
                     RectTransform popupRect = popupObj.GetComponent<RectTransform>();
                     if (popupRect != null)
                     {
                         popupRect.anchorMin = new Vector2(0.5f, 0.5f);
                         popupRect.anchorMax = new Vector2(0.5f, 0.5f);
                         popupRect.pivot = new Vector2(0.5f, 0.5f);
-                        popupRect.sizeDelta = new Vector2(800f, 250f);
+                        popupRect.sizeDelta = new Vector2(PopupWidth, PopupHeight);
                         popupRect.anchoredPosition = Vector2.zero;
                         popupRect.localRotation = Quaternion.identity;
                     }
@@ -536,6 +746,15 @@ public class PlaceStartManager : MonoBehaviour
                     if (popupText != null)
                     {
                         popupText.text = taskTextMapping[taskKey];
+                        popupText.alignment = TextAlignmentOptions.Center; // centred in the free area above the button = equal gap top and bottom
+                        popupText.margin = Vector4.zero; // the prefab title box was shifted 35px to the right
+                        popupText.fontStyle = FontStyles.Bold;
+                        RectTransform baseTitleRect = popupText.rectTransform;
+                        baseTitleRect.anchorMin = new Vector2(0f, 1f);
+                        baseTitleRect.anchorMax = new Vector2(1f, 1f);
+                        baseTitleRect.pivot = new Vector2(0.5f, 1f);
+                        baseTitleRect.sizeDelta = new Vector2(-60f, PopupHeight - 40f - PopupButtonHeight);
+                        baseTitleRect.anchoredPosition = Vector2.zero;
 
                         // The reward text is long: let it shrink to fit the button instead of overflowing
                         if (taskKey == "reward")
@@ -546,8 +765,8 @@ public class PlaceStartManager : MonoBehaviour
                             titleRect.anchorMin = new Vector2(0f, 1f);
                             titleRect.anchorMax = new Vector2(1f, 1f);
                             titleRect.pivot = new Vector2(0.5f, 1f);
-                            titleRect.sizeDelta = new Vector2(-70f, 105f);
-                            titleRect.anchoredPosition = new Vector2(0f, -12f);
+                            titleRect.sizeDelta = new Vector2(-60f, PopupHeight - 40f - PopupButtonHeight);
+                            titleRect.anchoredPosition = Vector2.zero; // same centred box as the other steps
 
                             popupText.fontSizeMax = popupText.fontSize;
                             popupText.fontSizeMin = 18f;
@@ -569,9 +788,9 @@ public class PlaceStartManager : MonoBehaviour
 
                         // Update button text to COMPLETED if already completed
                         TMP_Text btnText = popupButton.GetComponentInChildren<TMP_Text>();
-                        if (btnText != null && currentCompleted)
+                        if (btnText != null)
                         {
-                            btnText.text = "COMPLETED";
+                            btnText.text = currentCompleted ? "Completed" : "Complete";
                         }
 
                         Image btnImage = null;
@@ -582,9 +801,31 @@ public class PlaceStartManager : MonoBehaviour
                                 break;
                             }
                         }
-                        if (btnImage != null && currentCompleted && ColorUtility.TryParseHtmlString("#9C1C2F", out Color parsedColor))
+                        if (btnImage != null && currentCompleted) // completed: grey button
                         {
-                            btnImage.color = parsedColor;
+                            btnImage.color = CompletedButtonColor;
+                        }
+
+                        // Same look as the shop "Buy" button: rounded, bold light text, soft shadow, below the text with space
+                        if (btnImage != null && popupButton.transform != popupObj.transform)
+                        {
+                            UiKit.MakeRounded(btnImage);
+                            UiKit.AddCardShadow(btnImage.gameObject);
+                            RectTransform btnRect = btnImage.rectTransform;
+                            btnRect.anchorMin = new Vector2(0f, 0f);
+                            btnRect.anchorMax = new Vector2(1f, 0f);
+                            btnRect.pivot = new Vector2(0.5f, 0f);
+                            btnRect.sizeDelta = new Vector2(-80f, PopupButtonHeight);
+                            btnRect.anchoredPosition = new Vector2(0f, 40f);
+                        }
+                        if (btnText != null)
+                        {
+                            btnText.fontSize = 46f;
+                            btnText.enableAutoSizing = false;
+                            btnText.fontStyle = FontStyles.Bold;
+                            btnText.color = UiKit.CardColor;
+                            btnText.alignment = TextAlignmentOptions.Center;
+                            btnText.margin = Vector4.zero;
                         }
 
                         popupButton.onClick.RemoveAllListeners();
@@ -628,13 +869,11 @@ public class PlaceStartManager : MonoBehaviour
                                 }                                    
                                 case "quiz":
                                 {
-                                    List<string> allStrings = currentPlace.tasks.quiz.questions
-                                        .SelectMany(q => q.answers.Prepend(q.question))
-                                        .ToList();
+                                    List<QuizQuestion> quizQuestions = currentPlace.tasks.quiz.questions;
 
                                     ClosePopup(popupObj);
 
-                                    CheckQuizTask(allStrings, quizPassed =>
+                                    CheckQuizTask(quizQuestions, quizPassed =>
                                     {
                                         if (!quizPassed)
                                         {
@@ -684,7 +923,7 @@ public class PlaceStartManager : MonoBehaviour
 
                             if (btnText != null)
                             {
-                                btnText.text = "COMPLETED";
+                                btnText.text = "Completed";
                             }
 
                             if (DataManager.Instance != null)
@@ -714,6 +953,16 @@ public class PlaceStartManager : MonoBehaviour
     private void FinishQuest()
     {
         DataManager data = DataManager.Instance;
+
+        // Route was reset and played again: the rewards were already paid out the first time
+        if (currentPlace.rewardsClaimed)
+        {
+            ShowToast("You already received the rewards for this route.");
+            if (GoBackAfterQuestComplete) data.GoBack();
+            return;
+        }
+        // (rewardsClaimed is set when the reward is really paid out, see PayOutReward - not already here)
+
         int xp = currentPlace.tasks.reward.xp > 0 ? currentPlace.tasks.reward.xp : LevelSystem.DefaultQuestXp;
         string rewardString = currentPlace.tasks.reward.reward;
         if (!string.IsNullOrEmpty(TestRewardOverride)) rewardString = TestRewardOverride;
@@ -727,7 +976,7 @@ public class PlaceStartManager : MonoBehaviour
         if (canvas == null)
         {
             // No screen possible: pay out the reward directly, so nothing gets lost
-            data.ClaimReward(rewardString);
+            PayOutReward(data, rewardString);
             return;
         }
 
@@ -735,11 +984,34 @@ public class PlaceStartManager : MonoBehaviour
         string placeName = currentPlace != null ? currentPlace.name : "";
 
         QuestCompleteScreen.Show(canvas.rootCanvas.transform, font, placeName, levelBefore, xpBefore, xp, result,
-            () => data.ClaimReward(rewardString),   // chest opens -> reward (and the stamp popups)
+            () => PayOutReward(data, rewardString),   // chest opens -> reward (and the stamp popups)
             () =>                                   // everything seen -> back to the place list
             {
                 if (GoBackAfterQuestComplete && DataManager.Instance != null) DataManager.Instance.GoBack();
             });
+    }
+
+    // The reward (stamps, gold ...) is paid out - ONLY NOW the route counts as "rewards received".
+    private void PayOutReward(DataManager data, string rewardString)
+    {
+        data.ClaimReward(rewardString, "Reward for " + currentPlace.name);
+        currentPlace.rewardsClaimed = true;
+        data.SaveData();
+    }
+
+    // Confirmed in the reset window: all steps open again; stamps, XP and rewards stay. Reloads the page.
+    private void ResetRoute()
+    {
+        if (currentPlace == null || currentPlace.tasks == null || DataManager.Instance == null) return;
+
+        if (currentPlace.tasks.arrive != null) currentPlace.tasks.arrive.completed = false;
+        if (currentPlace.tasks.photo != null) currentPlace.tasks.photo.completed = false;
+        if (currentPlace.tasks.quiz != null) currentPlace.tasks.quiz.completed = false;
+        if (currentPlace.tasks.reward != null) currentPlace.tasks.reward.completed = false;
+        DataManager.Instance.SaveData();
+
+        CloseActivePopup();
+        UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
     }
 
     private void CloseActivePopup()
@@ -814,6 +1086,7 @@ public class PlaceStartManager : MonoBehaviour
         }
 
         scrollRect.StopMovement();
+        float savedScrollY = contentRect.anchoredPosition.y; // measured from the top below, then back here (no jump)
         scrollRect.verticalNormalizedPosition = 1f;
         Canvas.ForceUpdateCanvases();
         LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
@@ -827,7 +1100,7 @@ public class PlaceStartManager : MonoBehaviour
         float taskBottomY = viewportRect.InverseTransformPoint(taskCorners[0]).y;
         float popupTopY = viewportRect.InverseTransformPoint(popupCorners[1]).y;
 
-        float separationViewport = Mathf.Max(0f, taskBottomY - popupTopY);
+        float separationViewport = Mathf.Max(0f, taskBottomY - PopupGap - popupTopY);
 
         Vector3 separationWorld =
             viewportRect.TransformVector(new Vector3(0f, separationViewport, 0f));
@@ -840,6 +1113,9 @@ public class PlaceStartManager : MonoBehaviour
         Canvas.ForceUpdateCanvases();
         LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
         Canvas.ForceUpdateCanvases();
+
+        // back to where the page was: it scrolls smoothly afterwards (ScrollToAlignTaskAndPopupNextFrame)
+        contentRect.anchoredPosition = new Vector2(contentRect.anchoredPosition.x, savedScrollY);
     }
 
     private void SetAutoCustomSpacing(GameObject taskObj, float spacingValue)
@@ -917,6 +1193,7 @@ public class PlaceStartManager : MonoBehaviour
         }
 
         scrollRect.StopMovement();
+        float savedScrollY = contentRect.anchoredPosition.y; // measured from the top below, then back here (no jump)
         scrollRect.verticalNormalizedPosition = 1f;
 
         Canvas.ForceUpdateCanvases();
@@ -951,7 +1228,7 @@ public class PlaceStartManager : MonoBehaviour
 
         // 2. Calculate how much it should move up (value moveUp) if TaskPopUpPrefab spawns in the middle of the screen and has height 250
         float middleScreenY = Screen.height * 0.5f;
-        float popupDimension = 250f;
+        float popupDimension = PopupHeight;
         float popupTopScreenY = middleScreenY + (popupDimension * 0.5f);
         float moveUpScreen = Mathf.Max(0f, popupTopScreenY - taskBottomScreenY);
 
@@ -990,6 +1267,30 @@ public class PlaceStartManager : MonoBehaviour
         LayoutRebuilder.MarkLayoutForRebuild(contentRect);
         LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
         Canvas.ForceUpdateCanvases();
+
+        // back to where the page was (the measuring above needed the top): the next coroutine scrolls smoothly
+        contentRect.anchoredPosition = new Vector2(contentRect.anchoredPosition.x, savedScrollY);
+    }
+
+    private const float ScrollDuration = 0.45f;
+    private const float PopupWidth = 900f;
+    private const float PopupButtonHeight = 130f;
+    private const float PopupDimAlpha = 0.5f;  // how dark the page gets behind the bubble
+    private const float PopupHeight = 360f;   // was 250: more room between the text and the button
+    private const float PopupGap = 40f;       // space between the step circle and the bubble
+    private static readonly Color CompletedButtonColor = BoarTrail.DoneGrey; // grey "Completed" button (one grey for everything done)
+
+    private IEnumerator SmoothScroll(ScrollRect scrollRect, float target)
+    {
+        scrollRect.StopMovement();
+        float start = scrollRect.verticalNormalizedPosition;
+        for (float time = 0f; time < ScrollDuration; time += Time.unscaledDeltaTime)
+        {
+            if (scrollRect == null) yield break;
+            scrollRect.verticalNormalizedPosition = Mathf.Lerp(start, target, Mathf.SmoothStep(0f, 1f, time / ScrollDuration));
+            yield return null;
+        }
+        if (scrollRect != null) scrollRect.verticalNormalizedPosition = target;
     }
 
     private IEnumerator ScrollToAlignTaskAndPopupNextFrame(GameObject taskObj, GameObject popupObj)
@@ -1038,7 +1339,7 @@ public class PlaceStartManager : MonoBehaviour
             if (localY > popupTopY) popupTopY = localY;
         }
 
-        float requiredMovement = popupTopY - taskBottomY;
+        float requiredMovement = popupTopY + PopupGap - taskBottomY;
 
         Bounds contentBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(
             viewportRect, contentRect);
@@ -1051,7 +1352,7 @@ public class PlaceStartManager : MonoBehaviour
 
         float targetNormalized = scrollRect.verticalNormalizedPosition -
                                  (requiredMovement / maxScroll);
-        scrollRect.verticalNormalizedPosition = Mathf.Clamp01(targetNormalized);
+        yield return SmoothScroll(scrollRect, Mathf.Clamp01(targetNormalized)); // glide instead of jumping
 
         Canvas.ForceUpdateCanvases();
         yield return null;
@@ -1064,7 +1365,7 @@ public class PlaceStartManager : MonoBehaviour
             if (localY < taskBottomY) taskBottomY = localY;
         }
 
-        float correction = popupTopY - taskBottomY;
+        float correction = popupTopY + PopupGap - taskBottomY;
 
         if (Mathf.Abs(correction) > 0.5f)
         {
@@ -1113,15 +1414,13 @@ public class PlaceStartManager : MonoBehaviour
         PopUpManager.Instance.OpenPhotoPopUp(placeName, onComplete);
     }
 
-    private void CheckQuizTask(List<string> allStrings, System.Action<bool> onComplete)
+    private void CheckQuizTask(List<QuizQuestion> questions, System.Action<bool> onComplete)
     {
         Debug.Log("Checking Quiz Task condition...");
 
-        if (allStrings == null || allStrings.Count != 10)
+        if (questions == null || questions.Count == 0 || questions.Exists(q => q.answers == null || q.answers.Count < 2))
         {
-            Debug.LogError(
-                "PlaceStartManager: The quiz popup requires exactly 2 questions with 4 answers each " +
-                "(10 strings total). Found " + (allStrings == null ? 0 : allStrings.Count) + " strings.");
+            Debug.LogError("PlaceStartManager: The quiz needs at least one question with at least 2 answers.");
             onComplete?.Invoke(false);
             return;
         }
@@ -1133,18 +1432,7 @@ public class PlaceStartManager : MonoBehaviour
             return;
         }
 
-        PopUpManager.Instance.OpenQuizPopUp(
-            allStrings[0], // Question 1
-            allStrings[1], // Question 1, correct answer
-            allStrings[2], // Question 1, incorrect answer
-            allStrings[3], // Question 1, incorrect answer
-            allStrings[4], // Question 1, incorrect answer
-            allStrings[5], // Question 2
-            allStrings[6], // Question 2, correct answer
-            allStrings[7], // Question 2, incorrect answer
-            allStrings[8], // Question 2, incorrect answer
-            allStrings[9], // Question 2, incorrect answer
-            onComplete);
+        PopUpManager.Instance.OpenQuizPopUp(questions, onComplete);
     }
 
     private void ShowToast(string message)
@@ -1176,18 +1464,18 @@ public class PlaceStartManager : MonoBehaviour
 #endif
     }
 
+    // Called after every change of a step: the colours depend on ALL steps (the current one moves on), so everything is refreshed
     private void UpdateCircleColor(GameObject taskObj, bool isCompleted)
     {
-        Image taskImage = taskObj.GetComponent<Image>();
-        if (taskImage != null)
-        {
-            string hexColor = isCompleted ? "#618B25" : "#9C1C2F";
-            if (ColorUtility.TryParseHtmlString(hexColor, out Color color))
-            {
-                taskImage.color = color;
-            }
-        }
+        RefreshTaskStates();
 
-        RefreshTrails(true); // a step was just completed: let the boar walk to the next one (does nothing while the page is being built)
+        RefreshTrails(true); // a step was just completed: the way to the next one becomes visible (does nothing while the page is being built)
     }
+}
+
+// Removes a second object (the dark background) when the popup it belongs to is destroyed.
+public class DestroyWithPopup : MonoBehaviour
+{
+    public GameObject other;
+    private void OnDestroy() { if (other != null) Destroy(other); }
 }
