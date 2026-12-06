@@ -287,6 +287,7 @@ public class QuestCompleteScreen : MonoBehaviour
         chestImage = UiKit.CenteredImage("Chest", page, sprite, sprite != null ? Color.white : UiKit.RewardCardColor, ChestSize);
         chestImage.preserveAspect = true;
         chestImage.raycastTarget = false;
+        UiKit.AddPictureShadow(chestImage.gameObject); // follows the chest's fade-out and the closed / open picture
         chestRect = chestImage.rectTransform;
         chestRect.anchoredPosition = new Vector2(0f, ChestCenterY);
 
