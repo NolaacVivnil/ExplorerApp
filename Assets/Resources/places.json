@@ -843,7 +843,7 @@
     {
       "id": "jch",
       "name": "HKUST Jockey Club Hall",
-      "description": "HKUST student housing.",
+      "description": "HKUST Jockey Club Hall is one of the student halls on campus, home to many local and exchange students. Between lectures it is a lively place to meet people, grab a bite and get a feel for everyday campus life. Take a look around and find the red bird that watches over the hall.",
       "link": "https://maps.app.goo.gl/T45gtkscxukTTtkh8",
       "lat": 22.309717799999998,
       "lon": 114.25834839999999,
@@ -865,22 +865,24 @@
           "completed": false,
           "questions": [
             {
-              "question": "Question1",
+              "question": "Look at the base of the Red Bird statue. What surrounds the paved podium that the sculpture stands on?",
               "answers": [
-                "Answer1",
-                "Answer2",
-                "Answer3",
-                "Answer4"
-              ]
+                "A ring of tall trees",
+                "A pool of flowing water",
+                "A circular stone bench",
+                "A row of flagpoles"
+              ],
+              "correctIndex": 1
             },
             {
-              "question": "Question2",
+              "question": "Look closely at the carved mural on the podium. What kind of scenes or figures are depicted on it?",
               "answers": [
-                "Answer1",
-                "Answer2",
-                "Answer3",
-                "Answer4"
-              ]
+                "Abstract geometric patterns only",
+                "Portraits of university founders",
+                "Scenes related to Chinese science and technology",
+                "Maps of the campus and Clear Water Bay"
+              ],
+              "correctIndex": 2
             }
           ]
         },

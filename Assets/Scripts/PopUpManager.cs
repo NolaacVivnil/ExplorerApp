@@ -57,15 +57,16 @@ public class PopUpManager : MonoBehaviour
         public string path;      // StampReward, ShowStamp: sprite name under Resources/Stamps/
         public string placeId;   // ShowPhoto
         public string photoPath; // ShowPhoto: full path of the jpg
+        public string caption;   // ShowStamp: date + where the stamp came from
 
         public static PopupRequest StampReward(string colorHex, string path)
         {
             return new PopupRequest { type = PopupType.StampReward, colorHex = colorHex, path = path };
         }
 
-        public static PopupRequest Stamp(string colorHex, string path)
+        public static PopupRequest Stamp(string colorHex, string path, string caption)
         {
-            return new PopupRequest { type = PopupType.ShowStamp, colorHex = colorHex, path = path };
+            return new PopupRequest { type = PopupType.ShowStamp, colorHex = colorHex, path = path, caption = caption };
         }
 
         public static PopupRequest Photo(string placeId, string photoPath)
@@ -112,7 +113,13 @@ public class PopUpManager : MonoBehaviour
     private StampChoice placedStamp;
     private Image placedStampImage;
     private Vector2 placedStampCenter; // In photo pixels.
-    private bool placedStampRotated; // True if the placed stamp is upside down.
+    private float placedStampAngle;  // Counter-clockwise rotation of the placed stamp, in degrees.
+    private Action<float> activeRollApply;  // Moves the running stamp roll to a progress between 0 and 1.
+    private Func<float> activeRollProgress;
+    private bool gesturePending;        // A finger is down on the photo with a stamp selected.
+    private bool gestureRolling;        // The swipe has started and the stamp is rolling on.
+    private Vector2 gestureStart;       // Where the finger went down (photo local space).
+    private Vector2 gestureDirection;
     private bool isStampPlaced;      // True once the stamp has been fully rolled on.
     private GameObject activeStampRoll;
     private RectTransform activeStampMask; // Crops the stamp while it is being rolled on.
@@ -236,21 +243,14 @@ public class PopUpManager : MonoBehaviour
         if (request.type != PopupType.StampReward)
         {
             ApplyViewerBackground(PopUp);
-            SetPopupText(PopUp.transform, isPhoto ? GetPlaceName(request.placeId) : string.Empty);
+            SetPopupText(PopUp.transform, isPhoto ? PhotoCaption(request) : (request.caption ?? string.Empty));
         }
 
         if (isPhoto)
         {
+            // The share button is switched off for now (TriggerAndroidShare is still there: to bring it back, SetActive(true) + onClick)
             Transform shareButtonTransform = PopUp.transform.Find("ShareButton");
-            if (shareButtonTransform != null)
-            {
-                shareButtonTransform.gameObject.SetActive(true);
-                Button shareButton = shareButtonTransform.GetComponent<Button>();
-                if (shareButton != null)
-                {
-                    shareButton.onClick.AddListener(() => TriggerAndroidShare(request.photoPath));
-                }
-            }
+            if (shareButtonTransform != null) shareButtonTransform.gameObject.SetActive(false);
         }
 
         GameObject content = Instantiate(contentPrefab, PopUp.transform, false);
@@ -545,9 +545,9 @@ public class PopUpManager : MonoBehaviour
     /// <summary>
     /// Shows a stamp on a dimmed background, without any text.
     /// </summary>
-    public void ShowStamp(string colorHex, string path)
+    public void ShowStamp(string colorHex, string path, string caption = "")
     {
-        EnqueuePopup(PopupRequest.Stamp(colorHex, path));
+        EnqueuePopup(PopupRequest.Stamp(colorHex, path, caption));
     }
 
     private void ApplyStampAppearance(GameObject stamp, string colorHex, string path)
@@ -588,6 +588,36 @@ public class PopUpManager : MonoBehaviour
 
         background.sprite = null;
         background.color = ViewerBackgroundColor;
+    }
+
+    // Text above a stamp in the album: the day it was collected, and where it came from underneath
+    public static string StampCaption(long unixSeconds, string source)
+    {
+        string caption = "";
+        if (unixSeconds > 0)
+        {
+            DateTime local = DateTimeOffset.FromUnixTimeSeconds(unixSeconds).LocalDateTime;
+            caption = "<size=80%>" + local.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + "</size>";
+        }
+        if (!string.IsNullOrEmpty(source))
+            caption += (caption.Length > 0 ? "\n" : "") + "<size=55%><alpha=#B0>" + source;
+        return caption;
+    }
+
+    // Place name (smaller than before) with the day the photo was taken underneath, in a lighter tone
+    private string PhotoCaption(PopupRequest request)
+    {
+        string caption = "<size=80%>" + GetPlaceName(request.placeId) + "</size>";
+        try
+        {
+            if (!string.IsNullOrEmpty(request.photoPath) && File.Exists(request.photoPath))
+            {
+                DateTime taken = File.GetLastWriteTime(request.photoPath);
+                caption += "\n<size=50%><alpha=#B0>" + taken.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+        catch (Exception) { /* no date is fine */ }
+        return caption;
     }
 
     private static void SetPopupText(Transform popUp, string value)
@@ -695,7 +725,38 @@ public class PopUpManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Opens the quiz popup. The callback receives true when both answers are correct,
+    /// Opens the quiz page (built in code, see QuizScreen). The callback receives true when every question was answered right,
+    /// false when the player left with the back button.
+    /// </summary>
+    public void OpenQuizPopUp(List<QuizQuestion> questions, Action<bool> onComplete)
+    {
+        if (activeQuizPopUp != null)
+        {
+            Debug.LogWarning("PopUpManager: A quiz popup is already open.");
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        Canvas targetCanvas = GetTargetCanvas();
+        if (targetCanvas == null || questions == null || questions.Count == 0)
+        {
+            Debug.LogError("PopUpManager: No canvas or no quiz questions.");
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        TMP_Text anyText = quizPopUpPrefab != null ? quizPopUpPrefab.GetComponentInChildren<TMP_Text>(true) : null;
+        TMP_FontAsset font = anyText != null ? anyText.font : null;
+
+        activeQuizPopUp = QuizScreen.Show(targetCanvas.transform, font, this, questions, ok =>
+        {
+            activeQuizPopUp = null;
+            onComplete?.Invoke(ok);
+        }, ShowToast);
+    }
+
+    /// <summary>
+    /// (Old version with the prefab.) Opens the quiz popup. The callback receives true when both answers are correct,
     /// or false if the popup could not be opened/initialized.
     ///
     /// The first answer supplied for each question is treated as the correct answer.
@@ -1043,6 +1104,17 @@ public class PopUpManager : MonoBehaviour
 
         activePhotoRotateButton = rotateButton;
 
+        // Stamp strip at the bottom: same colour as the bottom menu bar (instead of see-through white)
+        Transform stripTransform = root.Find("Scroll View");
+        Image stripImage = stripTransform != null ? stripTransform.GetComponent<Image>() : null;
+        if (stripImage != null) { stripImage.enabled = true; stripImage.color = UiKit.CardColor; } // the Image in the prefab is disabled
+
+        // Confirm button: a check mark instead of the word "OK"
+        TMP_Text okText = submitTransform.GetComponentInChildren<TMP_Text>(true);
+        if (okText != null) okText.gameObject.SetActive(false);
+        Image check = UiKit.CenteredImage("Check", submitTransform, UiSprites.Check(), Color.white, 90f);
+        check.raycastTarget = false;
+
         activePhotoImage.texture = activePhotoTexture;
         activePhotoImage.uvRect = new Rect(0f, 0f, 1f, 1f);
         activePhotoImage.color = Color.white;
@@ -1057,9 +1129,10 @@ public class PopUpManager : MonoBehaviour
         if (trigger == null)
             trigger = activePhotoImage.gameObject.AddComponent<EventTrigger>();
 
-        EventTrigger.Entry clickEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerClick };
-        clickEntry.callback.AddListener(data => OnPhotoClicked((PointerEventData)data));
-        trigger.triggers.Add(clickEntry);
+        // Swipe on the photo: where the finger goes down is the stamp's center, the swipe direction rolls it on.
+        AddTrigger(trigger, EventTriggerType.PointerDown, OnPhotoPointerDown);
+        AddTrigger(trigger, EventTriggerType.Drag, OnPhotoDrag);
+        AddTrigger(trigger, EventTriggerType.PointerUp, OnPhotoPointerUp);
 
         PopulateStampSelectors(content);
 
@@ -1148,7 +1221,7 @@ public class PopUpManager : MonoBehaviour
     // Without photoCenter, the caller sets its layout. With photoCenter (in photo pixels), parent must be
     // the photo's RectTransform: the stamp starts hidden at that position and StampRollPrefab is shown
     // to roll it on. Returns null if the roll cannot be set up.
-    private Image CreateStampImage(StampChoice choice, Transform parent, Vector2? photoCenter = null)
+    private Image CreateStampImage(StampChoice choice, Transform parent, Vector2? photoCenter = null, float angle = 0f)
     {
         GameObject stampObject = Instantiate(stampPrefab, parent, false);
         stampObject.transform.localScale = Vector3.one;
@@ -1176,7 +1249,7 @@ public class PopUpManager : MonoBehaviour
         // Clicks go to the selector button or the photo underneath.
         image.raycastTarget = false;
 
-        if (photoCenter.HasValue && !BeginStampRoll(image, (RectTransform)parent, photoCenter.Value))
+        if (photoCenter.HasValue && !BeginStampRoll(image, (RectTransform)parent, photoCenter.Value, angle))
         {
             Destroy(stampObject);
             return null;
@@ -1185,9 +1258,17 @@ public class PopUpManager : MonoBehaviour
         return image;
     }
 
-    // Hides the stamp behind a zero-height mask and places StampRollPrefab on the stamp's top edge.
-    // Dragging the roll down reveals the stamp from the top by the distance the roll has travelled.
-    private bool BeginStampRoll(Image stampImage, RectTransform photoRect, Vector2 center)
+    // Direction the roll travels for a stamp turned counter-clockwise by angle degrees.
+    // At 0 degrees the roll goes down (the stamp's top edge leads).
+    private static Vector2 RollDirection(float angle)
+    {
+        float radians = angle * Mathf.Deg2Rad;
+        return new Vector2(Mathf.Sin(radians), -Mathf.Cos(radians));
+    }
+
+    // Rolls the stamp on along any direction. A rotated "frame" around the stamp's spot holds a Mask that grows from
+    // the stamp's top edge (a stencil Mask, because RectMask2D cannot be rotated). StampRollPrefab sits on the leading edge.
+    private bool BeginStampRoll(Image stampImage, RectTransform photoRect, Vector2 center, float angle)
     {
         // The roll is a child of the popup root, so the photo's RectMask2D does not clip it.
         RectTransform rollParent = activePhotoPopUp.transform as RectTransform;
@@ -1201,87 +1282,83 @@ public class PopUpManager : MonoBehaviour
             return false;
         }
 
-        if (!Array.Exists(roll.GetComponentsInChildren<Graphic>(), graphic => graphic.raycastTarget))
-        {
-            Debug.LogError("PopUpManager: StampRollPrefab needs a Graphic with Raycast Target enabled to be dragged.");
-            Destroy(roll);
-            return false;
-        }
+        // The swipe happens on the photo, so the roll itself must not catch clicks. Its grey grab box is hidden.
+        foreach (Graphic graphic in roll.GetComponentsInChildren<Graphic>())
+            graphic.raycastTarget = false;
+        Image grabArea = roll.GetComponent<Image>();
+        if (grabArea != null) grabArea.color = Color.clear;
 
-        // Stamp top and bottom centers, converted to the roll parent's local space.
-        Vector2 halfHeight = new Vector2(0f, StampPhotoSize * 0.5f);
-        Vector2 top = PhotoPixelToLocal(photoRect, center + halfHeight, rollParent);
-        Vector2 bottom = PhotoPixelToLocal(photoRect, center - halfHeight, rollParent);
-        float travel = top.y - bottom.y;
+        // Leading edge: start and end of the roll in the roll parent's local space.
+        Vector2 direction = RollDirection(angle);
+        Vector2 halfStep = direction * (StampPhotoSize * 0.5f);
+        Vector2 startLocal = PhotoPixelToLocal(photoRect, center - halfStep, rollParent);
+        Vector2 endLocal = PhotoPixelToLocal(photoRect, center + halfStep, rollParent);
 
         // With anchors at 0.5, anchoredPosition is measured from the center of the parent's rect.
-        Vector2 startPosition = top - rollParent.rect.center;
-        rollRect.anchoredPosition = startPosition;
+        Vector2 rollCenter = rollParent.rect.center;
+        rollRect.localRotation = Quaternion.Euler(0f, 0f, angle);
+        rollRect.anchoredPosition = startLocal - rollCenter;
         rollRect.SetAsLastSibling();
 
-        // The mask covers only the revealed part of the stamp.
-        GameObject maskObject = new GameObject("StampReveal", typeof(RectTransform), typeof(RectMask2D));
-        RectTransform maskRect = (RectTransform)maskObject.transform;
-        maskRect.SetParent(photoRect, false);
-        SetRevealArea(maskRect, center, 0f);
-
-        // The stamp keeps its full size and hangs from the mask's top edge, so growing the mask
-        // uncovers it without stretching it.
-        RectTransform stampRect = stampImage.rectTransform;
-        stampRect.SetParent(maskRect, false);
-        stampRect.anchorMin = stampRect.anchorMax = stampRect.pivot = new Vector2(0.5f, 1f);
-        stampRect.anchoredPosition = Vector2.zero;
-        stampRect.sizeDelta = new Vector2(
+        Vector2 stampSize = new Vector2(
             photoRect.rect.width * StampPhotoSize / PhotoWidth,
             photoRect.rect.height * StampPhotoSize / PhotoHeight);
 
+        // Frame: sits on the stamp's spot and is turned like the stamp, so "top" is the stamp's top edge.
+        GameObject frameObject = new GameObject("StampReveal", typeof(RectTransform));
+        RectTransform frameRect = (RectTransform)frameObject.transform;
+        frameRect.SetParent(photoRect, false);
+        frameRect.anchorMin = frameRect.anchorMax = center / new Vector2(PhotoWidth, PhotoHeight);
+        frameRect.pivot = new Vector2(0.5f, 0.5f);
+        frameRect.anchoredPosition = Vector2.zero;
+        frameRect.sizeDelta = stampSize;
+        frameRect.localRotation = Quaternion.Euler(0f, 0f, angle);
+
+        // The mask covers only the revealed top part of the frame.
+        GameObject maskObject = new GameObject("Mask", typeof(RectTransform), typeof(Image), typeof(Mask));
+        RectTransform maskRect = (RectTransform)maskObject.transform;
+        maskRect.SetParent(frameRect, false);
+        maskObject.GetComponent<Image>().color = Color.white;
+        maskObject.GetComponent<Mask>().showMaskGraphic = false;
+
+        // The stamp keeps its full size and spot; only the mask around it grows.
+        RectTransform stampRect = stampImage.rectTransform;
+        stampRect.SetParent(maskRect, false);
+        stampRect.anchorMin = stampRect.anchorMax = stampRect.pivot = new Vector2(0.5f, 0.5f);
+        stampRect.sizeDelta = stampSize;
+        stampRect.localRotation = Quaternion.identity;
+
+        void SetFraction(float fraction)
+        {
+            maskRect.anchorMin = new Vector2(0f, 1f - fraction);
+            maskRect.anchorMax = Vector2.one;
+            maskRect.offsetMin = Vector2.zero;
+            maskRect.offsetMax = Vector2.zero;
+            // Keeps the stamp's center on the frame's center while the mask's center moves.
+            stampRect.anchoredPosition = new Vector2(0f, stampSize.y * (fraction - 1f) * 0.5f);
+        }
+        SetFraction(0f);
+
         activeStampRoll = roll;
-        activeStampMask = maskRect;
+        activeStampMask = frameRect;
         if (activePhotoRotateButton != null)
             activePhotoRotateButton.interactable = false;
 
         float progress = 0f;
-        float grabProgress = 0f;
-        float grabY = 0f;
-        int? grabPointerId = null;
-
-        EventTrigger trigger = roll.GetComponent<EventTrigger>();
-        if (trigger == null)
-            trigger = roll.AddComponent<EventTrigger>();
-
-        AddTrigger(trigger, EventTriggerType.PointerDown, eventData =>
+        void ApplyProgress(float value)
         {
-            if (grabPointerId.HasValue || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    rollParent, eventData.position, eventData.pressEventCamera, out Vector2 point))
-                return;
-
-            grabPointerId = eventData.pointerId;
-            grabY = point.y;
-            grabProgress = progress; // Lets the user lift the finger and continue later.
-        });
-
-        AddTrigger(trigger, EventTriggerType.PointerUp, eventData =>
-        {
-            if (grabPointerId == eventData.pointerId)
-                grabPointerId = null;
-        });
-
-        AddTrigger(trigger, EventTriggerType.Drag, eventData =>
-        {
-            if (activeStampRoll != roll || grabPointerId != eventData.pointerId ||
-                !RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    rollParent, eventData.position, eventData.pressEventCamera, out Vector2 point))
-                return;
-
-            // The roll moves only downwards: dragging back up does not hide the stamp again.
-            progress = Mathf.Max(progress, Mathf.Clamp01(grabProgress + (grabY - point.y) / travel));
-            rollRect.anchoredPosition = startPosition + Vector2.down * (travel * progress);
-            SetRevealArea(maskRect, center, progress);
+            // The roll only moves forward: it never hides the stamp again.
+            if (activeStampRoll != roll) return;
+            progress = Mathf.Max(progress, Mathf.Clamp01(value));
+            rollRect.anchoredPosition = Vector2.Lerp(startLocal, endLocal, progress) - rollCenter;
+            SetFraction(progress);
 
             if (progress >= 1f)
                 CompleteStampRoll();
-        });
+        }
 
+        activeRollApply = ApplyProgress;
+        activeRollProgress = () => progress;
         return true;
     }
 
@@ -1290,6 +1367,19 @@ public class PopUpManager : MonoBehaviour
         EventTrigger.Entry entry = new EventTrigger.Entry { eventID = type };
         entry.callback.AddListener(data => action((PointerEventData)data));
         trigger.triggers.Add(entry);
+    }
+
+    private const float StampRollDuration = 0.5f;
+
+    // Finishes the roll on its own, e.g. after the finger was lifted before the end of the swipe.
+    private IEnumerator AutoRollStamp(GameObject roll, Func<float> getProgress, Action<float> setProgress, Func<bool> isGrabbed)
+    {
+        while (roll != null && activeStampRoll == roll)
+        {
+            if (!isGrabbed())
+                setProgress(getProgress() + Time.unscaledDeltaTime / StampRollDuration);
+            yield return null;
+        }
     }
 
     // Converts a position in photo pixels (origin at the bottom left) to the target's local space.
@@ -1305,21 +1395,12 @@ public class PopUpManager : MonoBehaviour
     // Anchors relative to the photo give a 300x300 photo-pixel area at any displayed size.
     private static void SetStampArea(RectTransform rectTransform, Vector2 center)
     {
-        SetRevealArea(rectTransform, center, 1f);
-    }
-
-    // Covers the top part of the stamp's area. visibleFraction ranges from 0 (nothing) to 1 (whole stamp).
-    private static void SetRevealArea(RectTransform rectTransform, Vector2 center, float visibleFraction)
-    {
         Vector2 photoSize = new Vector2(PhotoWidth, PhotoHeight);
         Vector2 halfSize = Vector2.one * (StampPhotoSize * 0.5f);
-        Vector2 min = center - halfSize;
-        Vector2 max = center + halfSize;
-        min.y = max.y - StampPhotoSize * visibleFraction;
 
         rectTransform.pivot = new Vector2(0.5f, 0.5f);
-        rectTransform.anchorMin = min / photoSize;
-        rectTransform.anchorMax = max / photoSize;
+        rectTransform.anchorMin = (center - halfSize) / photoSize;
+        rectTransform.anchorMax = (center + halfSize) / photoSize;
         rectTransform.offsetMin = Vector2.zero;
         rectTransform.offsetMax = Vector2.zero;
     }
@@ -1330,6 +1411,7 @@ public class PopUpManager : MonoBehaviour
         RectTransform stampRect = placedStampImage.rectTransform;
         stampRect.SetParent(activePhotoImage.rectTransform, false);
         SetStampArea(stampRect, placedStampCenter);
+        stampRect.localRotation = Quaternion.Euler(0f, 0f, placedStampAngle);
         isStampPlaced = true;
         EndStampRoll();
     }
@@ -1351,36 +1433,80 @@ public class PopUpManager : MonoBehaviour
 
         activeStampRoll = null;
         activeStampMask = null;
+        activeRollApply = null;
+        activeRollProgress = null;
         if (activePhotoRotateButton != null)
             activePhotoRotateButton.interactable = true;
     }
 
-    private void OnPhotoClicked(PointerEventData eventData)
+    private bool TryGetPhotoPoint(PointerEventData eventData, out Vector2 point)
     {
-        if (selectedStamp == null || activePhotoImage == null)
-            return;
-
-        RectTransform photoRect = activePhotoImage.rectTransform;
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                photoRect, eventData.position, eventData.pressEventCamera, out Vector2 localPoint))
-            return;
-
-        Rect rect = photoRect.rect;
-        if (!rect.Contains(localPoint))
-            return;
-
-        // Clicked position in photo pixels (origin at the bottom left).
-        placedStampCenter = new Vector2(
-            (localPoint.x - rect.xMin) / rect.width * PhotoWidth,
-            (localPoint.y - rect.yMin) / rect.height * PhotoHeight);
-
-        // Only one stamp can be on the photo, so clicking again moves it (and it must be rolled on again).
-        RemovePlacedStamp();
-        placedStampImage = CreateStampImage(selectedStamp, photoRect, placedStampCenter);
-        if (placedStampImage != null)
-            placedStamp = selectedStamp;
+        point = default;
+        return activePhotoImage != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            activePhotoImage.rectTransform, eventData.position, eventData.pressEventCamera, out point);
     }
 
+    private void OnPhotoPointerDown(PointerEventData eventData)
+    {
+        gesturePending = false;
+        gestureRolling = false;
+        if (selectedStamp == null || !TryGetPhotoPoint(eventData, out Vector2 point) ||
+            !activePhotoImage.rectTransform.rect.Contains(point))
+            return;
+
+        gesturePending = true;
+        gestureStart = point;
+    }
+
+    private void OnPhotoDrag(PointerEventData eventData)
+    {
+        if (!gesturePending || !TryGetPhotoPoint(eventData, out Vector2 point))
+            return;
+
+        Rect rect = activePhotoImage.rectTransform.rect;
+        Vector2 delta = point - gestureStart;
+
+        if (!gestureRolling)
+        {
+            // Wait for a clear swipe, then lock in its direction. The stamp is turned so that its top edge leads.
+            if (delta.magnitude < rect.width * 0.05f)
+                return;
+
+            float angle = Mathf.Atan2(delta.x, -delta.y) * Mathf.Rad2Deg;
+            placedStampCenter = new Vector2(
+                (gestureStart.x - rect.xMin) / rect.width * PhotoWidth,
+                (gestureStart.y - rect.yMin) / rect.height * PhotoHeight);
+
+            // Only one stamp can be on the photo, so a new swipe replaces the old stamp.
+            RemovePlacedStamp();
+            placedStampAngle = Mathf.Repeat(angle, 360f);
+            placedStampImage = CreateStampImage(selectedStamp, activePhotoImage.rectTransform, placedStampCenter, angle);
+            if (placedStampImage == null)
+            {
+                gesturePending = false;
+                return;
+            }
+
+            placedStamp = selectedStamp;
+            gestureRolling = true;
+            gestureDirection = RollDirection(angle);
+        }
+
+        // Swiping one stamp-length in the roll direction rolls the whole stamp on.
+        float stampLength = StampPhotoSize * rect.width / PhotoWidth;
+        activeRollApply?.Invoke(Vector2.Dot(point - gestureStart, gestureDirection) / stampLength);
+    }
+
+    private void OnPhotoPointerUp(PointerEventData eventData)
+    {
+        bool wasRolling = gestureRolling;
+        gesturePending = false;
+        gestureRolling = false;
+
+        // Lifting the finger early lets the stamp finish rolling on by itself.
+        if (wasRolling && activeStampRoll != null && activeRollApply != null)
+            StartCoroutine(AutoRollStamp(activeStampRoll, activeRollProgress, activeRollApply, () => false));
+    }
     // Rotates the photo and any placed stamp as one composition.
     private void RotatePhoto180()
     {
@@ -1413,8 +1539,8 @@ public class PopUpManager : MonoBehaviour
             {
                 RectTransform stampRect = placedStampImage.rectTransform;
                 SetStampArea(stampRect, placedStampCenter);
-                stampRect.Rotate(0f, 0f, 180f);
-                placedStampRotated = !placedStampRotated;
+                placedStampAngle = Mathf.Repeat(placedStampAngle + 180f, 360f);
+                stampRect.localRotation = Quaternion.Euler(0f, 0f, placedStampAngle);
             }
         }
     }
@@ -1431,7 +1557,7 @@ public class PopUpManager : MonoBehaviour
 
         placedStampImage = null;
         placedStamp = null;
-        placedStampRotated = false;
+        placedStampAngle = 0f;
         isStampPlaced = false;
     }
 
@@ -1450,7 +1576,7 @@ public class PopUpManager : MonoBehaviour
             Color32[] pixels = activePhotoTexture.GetPixels32();
             if (isStampPlaced && placedStamp != null && placedStampImage != null && placedStampImage.sprite != null)
             {
-                DrawStamp(pixels, placedStampImage, placedStampCenter, placedStampRotated);
+                DrawStamp(pixels, placedStampImage, placedStampCenter, placedStampAngle);
                 addedStamp = placedStamp;
             }
 
@@ -1487,7 +1613,8 @@ public class PopUpManager : MonoBehaviour
     }
 
     // Alpha-blends the tinted stamp sprite into the photo pixels, matching the on-screen preview.
-    private static void DrawStamp(Color32[] photoPixels, Image stampImage, Vector2 center, bool rotate180)
+    // angle is the stamp's counter-clockwise rotation in degrees.
+    private static void DrawStamp(Color32[] photoPixels, Image stampImage, Vector2 center, float angle)
     {
         Sprite sprite = stampImage.sprite;
         Rect fullRect = sprite.rect;                // Sprite size including trimmed transparent edges.
@@ -1506,12 +1633,15 @@ public class PopUpManager : MonoBehaviour
                 drawWidth = StampPhotoSize * aspect;
         }
 
-        float left = center.x - drawWidth * 0.5f;
-        float bottom = center.y - drawHeight * 0.5f;
-        int minX = Mathf.Max(0, Mathf.FloorToInt(left));
-        int maxX = Mathf.Min(PhotoWidth, Mathf.CeilToInt(left + drawWidth));
-        int minY = Mathf.Max(0, Mathf.FloorToInt(bottom));
-        int maxY = Mathf.Min(PhotoHeight, Mathf.CeilToInt(bottom + drawHeight));
+        // A turned stamp can reach beyond its own box, so scan the circle around it.
+        float reach = Mathf.Sqrt(drawWidth * drawWidth + drawHeight * drawHeight) * 0.5f;
+        int minX = Mathf.Max(0, Mathf.FloorToInt(center.x - reach));
+        int maxX = Mathf.Min(PhotoWidth, Mathf.CeilToInt(center.x + reach));
+        int minY = Mathf.Max(0, Mathf.FloorToInt(center.y - reach));
+        int maxY = Mathf.Min(PhotoHeight, Mathf.CeilToInt(center.y + reach));
+
+        float cos = Mathf.Cos(angle * Mathf.Deg2Rad);
+        float sin = Mathf.Sin(angle * Mathf.Deg2Rad);
 
         // Several samples per pixel keep large sprites smooth when scaled down.
         int samples = Mathf.Clamp(Mathf.CeilToInt(
@@ -1530,18 +1660,16 @@ public class PopUpManager : MonoBehaviour
 
                     for (int sy = 0; sy < samples; sy++)
                     {
-                        float fy = (y + (sy + 0.5f) / samples - bottom) / drawHeight;
+                        float dy = y + (sy + 0.5f) / samples - center.y;
                         for (int sx = 0; sx < samples; sx++)
                         {
-                            float fx = (x + (sx + 0.5f) / samples - left) / drawWidth;
+                            float dx = x + (sx + 0.5f) / samples - center.x;
+
+                            // Undo the stamp's rotation to find the matching position in the unturned stamp.
+                            float fx = (dx * cos + dy * sin) / drawWidth + 0.5f;
+                            float fy = (-dx * sin + dy * cos) / drawHeight + 0.5f;
                             if (fx < 0f || fx > 1f || fy < 0f || fy > 1f)
                                 continue;
-
-                            if (rotate180)
-                            {
-                                fx = 1f - fx;
-                                fy = 1f - fy;
-                            }
 
                             float localX = fx * fullRect.width - trimOffset.x;
                             float localY = fy * fullRect.height - trimOffset.y;
@@ -1634,10 +1762,12 @@ public class PopUpManager : MonoBehaviour
         selectedStamp = null;
         placedStamp = null;
         placedStampImage = null;
-        placedStampRotated = false;
+        placedStampAngle = 0f;
         isStampPlaced = false;
         activeStampRoll = null;
         activeStampMask = null;
+        activeRollApply = null;
+        activeRollProgress = null;
         activePhotoRotateButton = null;
         isTakingPhoto = false;
     }
