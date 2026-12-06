@@ -525,6 +525,7 @@ public static class RewardButtons
         image.sprite = UiSprites.Rounded();
         image.type = Image.Type.Sliced;
         image.color = background;
+        UiKit.AddCardShadow(rect.gameObject); // same soft shadow as the white cards
 
         Button button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;

@@ -13,6 +13,8 @@ public static class AppBackground
     // Resources/background-main.jpg (without the file ending)
     private const string ResourceName = "background-main";
     private const string ObjectName = "AppBackground";
+    private const string VeilName = "AppBackgroundVeil";
+    private const float VeilAlpha = 0.25f; // 0 = parchment as it is, 1 = completely white
 
     // Scenes with their own background: scene name -> file in Resources (without file ending).
     // All other scenes use ResourceName above.
@@ -74,6 +76,19 @@ public static class AppBackground
         image.sprite = sprite;
         image.color = Color.white;
         image.raycastTarget = false;
+
+        // Light white veil over the parchment: the same on every page (like the tile on the place details page)
+        GameObject veil = new GameObject(VeilName, typeof(RectTransform), typeof(Image));
+        veil.layer = go.layer;
+        RectTransform veilRect = veil.GetComponent<RectTransform>();
+        veilRect.SetParent(canvas.transform, false);
+        veilRect.anchorMin = Vector2.zero;
+        veilRect.anchorMax = Vector2.one;
+        veilRect.offsetMin = veilRect.offsetMax = Vector2.zero;
+        veilRect.SetSiblingIndex(1); // directly above the parchment, below everything else
+        Image veilImage = veil.GetComponent<Image>();
+        veilImage.color = new Color(1f, 1f, 1f, VeilAlpha);
+        veilImage.raycastTarget = false;
     }
 
     // The scene's main canvas: the root canvas that is named "Canvas", otherwise the first root canvas

@@ -96,6 +96,113 @@ public static class UiKit
         rect.sizeDelta = new Vector2(-2f * marginX, height);
     }
 
+    // Soft grey shadow for white cards, so the white edge stays visible on the light paper background.
+    // Several very light layers, each one reaching a bit further down: together a wide shadow that is not dark.
+    // SoftShadow copies only the original graphic (the built-in Shadow components multiply each other).
+    public static void AddCardShadow(GameObject target)
+    {
+        SoftShadow.Add(target, false, CardBottomLayers());
+    }
+
+    private static SoftShadow.Layer[] CardBottomLayers()
+    {
+        return new[]
+        {
+            new SoftShadow.Layer(0f, -21f, 0.025f),
+            new SoftShadow.Layer(0f, -14f, 0.035f),
+            new SoftShadow.Layer(0f, -8f, 0.045f),
+            new SoftShadow.Layer(0f, -3f, 0.060f),
+        };
+    }
+    // Card shadow for elements that cannot carry a Shadow themselves (e.g. because of the rounded-corner material):
+    // a white rounded square of the same size sits right behind the element (sibling directly before it) and casts the shadow.
+    // The element covers it completely. ShadowFollower keeps it in place. It is ignored by layout groups.
+    public static void AddShadowBehind(GameObject target, float cornerRadius, bool allSides = false, SoftShadow.Layer[] layers = null)
+    {
+        RectTransform targetRect = target.GetComponent<RectTransform>();
+        if (targetRect == null || targetRect.parent == null)
+            return;
+
+        GameObject caster = new GameObject(target.name + "_Shadow", typeof(RectTransform), typeof(Image), typeof(LayoutElement), typeof(ShadowFollower));
+        caster.layer = target.layer;
+        RectTransform rect = caster.GetComponent<RectTransform>();
+        rect.SetParent(targetRect.parent, false);
+        rect.SetSiblingIndex(targetRect.GetSiblingIndex()); // directly before the target = drawn behind it
+
+        caster.GetComponent<LayoutElement>().ignoreLayout = true;
+
+        Image image = caster.GetComponent<Image>();
+        MakeRounded(image);
+        image.pixelsPerUnitMultiplier = 48f / Mathf.Max(1f, cornerRadius); // the sprite has a corner radius of 48
+        image.color = Color.white;
+        image.raycastTarget = false;
+
+        caster.GetComponent<ShadowFollower>().target = targetRect;
+        if (layers != null) SoftShadow.Add(caster, false, layers); // own shadow strength (e.g. for buttons floating on a picture)
+        else if (allSides) AddCardShadowAllSides(caster);
+        else AddCardShadow(caster);
+    }
+
+    // Like AddCardShadow, plus a very light, soft shadow on the sides and on top (shop cards, stamp cards, place cards).
+    public static void AddCardShadowAllSides(GameObject target)
+    {
+        const float d = 6f;
+        const float a = 0.02f;
+        SoftShadow.Layer[] bottom = CardBottomLayers();
+        SoftShadow.Layer[] ring =
+        {
+            new SoftShadow.Layer(-d, 0f, a), new SoftShadow.Layer(d, 0f, a), new SoftShadow.Layer(0f, d, a),
+            new SoftShadow.Layer(-d, d, a), new SoftShadow.Layer(d, d, a),
+        };
+
+        SoftShadow.Layer[] all = new SoftShadow.Layer[bottom.Length + ring.Length];
+        ring.CopyTo(all, 0);
+        bottom.CopyTo(all, ring.Length);
+        SoftShadow.Add(target, false, all);
+    }
+    private static Sprite fadeDown;
+
+    // Vertical gradient: black at the top, fully transparent at the bottom (tint it with the Image colour's alpha)
+    public static Sprite FadeDownSprite()
+    {
+        if (fadeDown != null) return fadeDown;
+
+        const int height = 64;
+        Texture2D tex = new Texture2D(1, height, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        for (int y = 0; y < height; y++)
+        {
+            float t = y / (height - 1f);            // 0 = bottom, 1 = top
+            float alpha = t * t;                    // soft: strong right at the edge, fading out quickly
+            tex.SetPixel(0, y, new Color(0f, 0f, 0f, alpha));
+        }
+        tex.Apply();
+
+        fadeDown = Sprite.Create(tex, new Rect(0, 0, 1, height), new Vector2(0.5f, 0.5f), 100f);
+        return fadeDown;
+    }
+
+    // Shadow for a picture on a white card (stamp, chest): follows the picture's shape (transparent corners),
+    // falls mainly downwards, plus a very light halo on the other sides so there is a hint of shadow above it too.
+    public static void AddPictureShadow(GameObject target)
+    {
+        const float d = 6f;
+        const float a = 0.02f;
+        SoftShadow.Add(target, true,
+            new SoftShadow.Layer(-d, 0f, a), new SoftShadow.Layer(d, 0f, a), new SoftShadow.Layer(0f, d, a),
+            new SoftShadow.Layer(-d, d, a), new SoftShadow.Layer(d, d, a),
+            new SoftShadow.Layer(0f, -13f, 0.06f),
+            new SoftShadow.Layer(0f, -6f, 0.12f));
+    }
+    public static void AddShadow(GameObject target, Color color, Vector2 distance)
+    {
+        Shadow shadow = target.AddComponent<Shadow>();
+        shadow.effectColor = color;
+        shadow.effectDistance = distance;
+        shadow.useGraphicAlpha = false;
+    }
+
     public static void MakeRounded(Image image)
     {
         image.sprite = UiSprites.Rounded();
