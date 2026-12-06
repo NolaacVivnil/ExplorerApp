@@ -108,6 +108,7 @@ public class ProfileManager : MonoBehaviour
 
         levelCard = LevelCard.Build(font, root);
         UiKit.PlaceTop(levelCard.Root, LevelCardTop, LevelCardHeight, SideMargin);
+        UiKit.AddCardShadow(levelCard.Root.gameObject); // only here, not on the level card of the quest-complete screen
 
         BuildRewardCard();
         if (showTestButtons && Application.isEditor) BuildTestButtons();
@@ -134,7 +135,7 @@ public class ProfileManager : MonoBehaviour
         header.anchoredPosition = Vector2.zero;
 
         TextMeshProUGUI title = UiKit.NewText(font, "Title", header, "Profile", 84f, UiKit.TextColor, TextAlignmentOptions.Left);
-        UiKit.Stretch(title.rectTransform, 80f, 0f, 520f, 0f);
+        UiKit.Stretch(title.rectTransform, 50f, 0f, 520f, 0f); // 50 from the left edge, same as the cards
 
         // Same two white pills as in the shop
         RectTransform currencies = UiKit.NewRect("Currencies", header);
@@ -165,6 +166,7 @@ public class ProfileManager : MonoBehaviour
         UiKit.MakeRounded(cardImage);
         cardImage.color = UiKit.RewardCardColor;
         cardImage.raycastTarget = false;
+        UiKit.AddCardShadow(card.gameObject);
         UiKit.PlaceTop(card, RewardCardTop, RewardCardHeight, SideMargin);
 
         rewardCaption = UiKit.NewText(font, "Caption", card, "REWARD FOR LEVEL 2", 30f, UiKit.Faded(UiKit.TextColor, 0.6f), TextAlignmentOptions.Center);
@@ -205,6 +207,7 @@ public class ProfileManager : MonoBehaviour
         Image image = rect.gameObject.AddComponent<Image>();
         UiKit.MakeRounded(image);
         image.color = UiKit.GreenColor;
+        UiKit.AddCardShadow(rect.gameObject);
         Button button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(() => OnTestXp(xp));
