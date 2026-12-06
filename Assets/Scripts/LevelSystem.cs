@@ -18,14 +18,24 @@ public static class LevelSystem
     /// <summary>XP for finishing a quest, if the place in places.json has no own "xp" value.</summary>
     public const int DefaultQuestXp = 200;
 
+    /// <summary>XP a place gives: its own "xp" in places.json (reward task) or the default. One place for cards, details and quest.</summary>
+    public static int QuestXp(PlaceData place)
+    {
+        if (place != null && place.tasks != null && place.tasks.reward != null && place.tasks.reward.xp > 0)
+            return place.tasks.reward.xp;
+        return DefaultQuestXp;
+    }
+
     // Reward for reaching a new level
     private const int GoldPerLevel = 50;  // gold = 50 * new level
     private const int GemsBase = 1;       // gems = 1 + new level / 3  (level 2: 1, level 5: 2, level 10: 4)
     private const int LevelsPerExtraGem = 3;
 
     // Extra gold / gems that come out of the quest chest (random)
-    private const int ChestGoldMin = 50;
-    private const int ChestGoldMax = 75;     // inclusive
+    public const int ChestGoldMin = 50;      // public: the place details page shows "50 - 75"
+    public const int ChestGoldMax = 75;      // inclusive
+    public const int ChestGemsMin = 0;
+    public const int ChestGemsMax = 2;       // see RollChestGems
     private const float ChestTwoGemsChance = 0.25f;  // 2 gems: 1/4
     private const float ChestOneGemChance = 0.5f;    // 1 gem:  1/2   (0 gems: the remaining 1/4)
 

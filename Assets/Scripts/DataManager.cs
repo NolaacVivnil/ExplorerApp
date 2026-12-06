@@ -117,6 +117,8 @@ public class StampItem
     public string color;
     public string path;
     public int amount;
+    // When each single copy was collected (unix seconds, UTC), same order as the copies. Older saves have none (see BackfillStampDates).
+    public List<long> obtained = new List<long>();
 }
 
 [Serializable]
@@ -151,7 +153,7 @@ public class DataManager : MonoBehaviour
 
     [Header("Testing")]
     [Tooltip("Editor only: marks arrive/photo/quiz of every place as completed on load, so only 'reward' is left to click. Turn OFF when done testing.")]
-    public bool debugCompleteAllButReward = true;
+    public bool debugCompleteAllButReward = false;
     [Tooltip("Every start sets gold and gems to the values below, overriding the saved inventory. Turn OFF before release.")]
     public bool debugForceStartCurrency = true;
     private const int DebugStartGold = 1630;
@@ -233,6 +235,7 @@ public class DataManager : MonoBehaviour
             string json = File.ReadAllText(savePath);
             placeDatabase = JsonUtility.FromJson<PlaceDatabase>(json);
             Debug.Log($"Loaded place data from persistent storage: {savePath}.");
+            RefreshPlacePicturesFromResources();
         }
         else
         {
@@ -250,8 +253,54 @@ public class DataManager : MonoBehaviour
         }
 
 #if UNITY_EDITOR
-        if (debugCompleteAllButReward) CompleteAllButRewardForTesting();
+        ResetAllTasksOnce();
+        // Switched off for good: the checkbox may still be ticked on the DataManager in the open Home scene (that value
+        // lives in the scene, not in the code default), and it marked all steps as done on every start.
+        // if (debugCompleteAllButReward) CompleteAllButRewardForTesting();
 #endif
+    }
+
+#if UNITY_EDITOR
+    // TEMP (Editor only, runs ONCE): old test runs saved every step as completed. This clears them in the save file,
+    // so the steps have to be done again. To run it again, change the key (..._1 -> ..._2) or delete it in PlayerPrefs.
+    private const string TasksResetKey = "DataManager.TasksResetOnce_2";
+
+    private void ResetAllTasksOnce()
+    {
+        if (PlayerPrefs.HasKey(TasksResetKey)) return;
+        if (placeDatabase == null || placeDatabase.places == null) return;
+
+        foreach (PlaceData place in placeDatabase.places)
+        {
+            if (place.tasks == null) continue;
+            if (place.tasks.arrive != null) place.tasks.arrive.completed = false;
+            if (place.tasks.photo != null) place.tasks.photo.completed = false;
+            if (place.tasks.quiz != null) place.tasks.quiz.completed = false;
+            if (place.tasks.reward != null) place.tasks.reward.completed = false;
+        }
+
+        SaveData();
+        PlayerPrefs.SetInt(TasksResetKey, 1);
+        PlayerPrefs.Save();
+        Debug.LogWarning("DataManager: all quest steps were reset once (Editor only).");
+    }
+#endif
+
+    // The save file is an old copy of places.json (progress included). Pictures are not progress, so they always
+    // come from the current places.json in Resources: changing "image" there works without deleting the save.
+    private void RefreshPlacePicturesFromResources()
+    {
+        TextAsset jsonFile = Resources.Load<TextAsset>("places");
+        if (jsonFile == null || placeDatabase == null || placeDatabase.places == null) return;
+
+        PlaceDatabase fresh = JsonUtility.FromJson<PlaceDatabase>(jsonFile.text);
+        if (fresh == null || fresh.places == null) return;
+
+        foreach (PlaceData saved in placeDatabase.places)
+        {
+            PlaceData current = fresh.places.Find(p => p.id == saved.id);
+            if (current != null) saved.image = current.image;
+        }
     }
 
     // TEMP (testing only): lets you click straight on the reward step to see the stamp pop-up animation.
@@ -403,9 +452,35 @@ public class DataManager : MonoBehaviour
         }
         else
         {
-            inventory.stamps.Add(new StampItem { color = color, path = path, amount = amount });
+            existingStamp = new StampItem { color = color, path = path, amount = amount };
+            inventory.stamps.Add(existingStamp);
         }
+
+        // every new copy gets the current time (copies from before the dates existed are filled in first, so the order stays right)
+        if (existingStamp.obtained == null) existingStamp.obtained = new List<long>();
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        while (existingStamp.obtained.Count < existingStamp.amount - amount) existingStamp.obtained.Add(now);
+        for (int i = 0; i < amount; i++) existingStamp.obtained.Add(now);
+
         SaveInventory();
+    }
+
+    // Stamps collected before the dates existed have no date: they get "now" once, so the album can sort everything.
+    public void BackfillStampDates()
+    {
+        bool changed = false;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        foreach (StampItem stamp in inventory.stamps)
+        {
+            if (stamp == null) continue;
+            if (stamp.obtained == null) stamp.obtained = new List<long>();
+            while (stamp.obtained.Count < stamp.amount)
+            {
+                stamp.obtained.Add(now);
+                changed = true;
+            }
+        }
+        if (changed) SaveInventory();
     }
 
     public bool RemoveStamp(string color, string path, int amount)
@@ -414,6 +489,12 @@ public class DataManager : MonoBehaviour
         if (existingStamp != null && existingStamp.amount >= amount)
         {
             existingStamp.amount -= amount;
+            // the newest copies go first
+            if (existingStamp.obtained != null)
+            {
+                int remove = Mathf.Min(amount, existingStamp.obtained.Count);
+                existingStamp.obtained.RemoveRange(existingStamp.obtained.Count - remove, remove);
+            }
             if (existingStamp.amount <= 0)
             {
                 inventory.stamps.Remove(existingStamp);
