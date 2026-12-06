@@ -160,9 +160,9 @@ public class PlaceStartManager : MonoBehaviour
         }
 
         // 2. Update Image according to currentPlace.image (16:9 crop/fill handling)
-        if (placeImage != null && currentPlace != null && !string.IsNullOrEmpty(currentPlace.image))
+        if (placeImage != null && currentPlace != null)
         {
-            string imageName = Path.GetFileNameWithoutExtension(currentPlace.image);
+            string imageName = PlaceImages.ResolveName(currentPlace.image); // placeholder if none / missing
             Sprite loadedSprite = Resources.Load<Sprite>("Images/" + imageName);
 
             if (loadedSprite != null)
@@ -176,8 +176,95 @@ public class PlaceStartManager : MonoBehaviour
             }
         }
 
+        // Header: picture on top with the white name on it (like the category pages), back button at the top
+        StyleHeader();
+
         // 3. Populate ScrollView Content with tasks
         PopulateTasks();
+    }
+
+    private const float HeaderTitleMaxSize = 66f;
+    private const float HeaderTitleMargin = 50f;
+
+    private void StyleHeader()
+    {
+        if (nameText == null || placeImage == null || placeImage.sprite == null) return;
+        Transform canvas = nameText.canvas.rootCanvas.transform;
+        Transform header = nameText.transform.parent; // HeaderContainer: old small picture + name
+
+        // Back button: exactly where it is on the place details page (top left), with the stronger shadow
+        Transform back = canvas.Find("BackButton");
+        if (back != null)
+        {
+            RectTransform backRect = (RectTransform)back;
+            backRect.anchorMin = backRect.anchorMax = new Vector2(0f, 1f);
+            backRect.pivot = new Vector2(0f, 0f);
+            backRect.anchoredPosition = new Vector2(50f, -200f);
+            backRect.sizeDelta = new Vector2(150f, 150f);
+            UiKit.AddShadowBehind(back.gameObject, 75f, false, PlaceDetailsManager.BackButtonShadow);
+        }
+
+        // The banner is as high as the space above the list
+        Transform scroll = canvas.Find("Scroll View");
+        float height = scroll != null ? -((RectTransform)scroll).offsetMax.y : 0f;
+        if (height < 200f) height = 524f;
+
+        RectTransform banner = UiKit.NewRect("HeroBanner", canvas);
+        banner.SetSiblingIndex(header.GetSiblingIndex()); // behind the list and the back button
+        banner.anchorMin = new Vector2(0f, 1f);
+        banner.anchorMax = new Vector2(1f, 1f);
+        banner.pivot = new Vector2(0.5f, 1f);
+        banner.anchoredPosition = Vector2.zero;
+        banner.sizeDelta = new Vector2(0f, height);
+        banner.gameObject.AddComponent<RectMask2D>(); // what overflows is cut off
+
+        // Picture fills the banner without distortion (the overflow is cropped)
+        Sprite sprite = placeImage.sprite;
+        Image picture = UiKit.NewImage("Picture", banner, sprite, Color.white);
+        picture.raycastTarget = false;
+        UiKit.SetAnchors(picture.rectTransform, 0f, 0f, 1f, 1f);
+        AspectRatioFitter fit = picture.gameObject.AddComponent<AspectRatioFitter>();
+        fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        fit.aspectRatio = sprite.rect.width / sprite.rect.height;
+
+        // Dark fade at the bottom so the white text can be read
+        Image fade = UiKit.NewImage("Fade", banner, UiKit.FadeDownSprite(), new Color(0f, 0f, 0f, 0.8f));
+        fade.raycastTarget = false;
+        RectTransform fadeRect = fade.rectTransform;
+        fadeRect.anchorMin = new Vector2(0f, 0f);
+        fadeRect.anchorMax = new Vector2(1f, 0f);
+        fadeRect.pivot = new Vector2(0.5f, 0.5f);
+        fadeRect.sizeDelta = new Vector2(0f, height * 0.65f);
+        fadeRect.anchoredPosition = new Vector2(0f, height * 0.65f * 0.5f);
+        fadeRect.localScale = new Vector3(1f, -1f, 1f); // the sprite is dark at the top: flipped = dark at the bottom
+
+        // The name moves from the old header onto the banner: white, bottom left
+        RectTransform nameRect = nameText.rectTransform;
+        nameRect.SetParent(banner, false);
+        nameRect.anchorMin = new Vector2(0f, 0f);
+        nameRect.anchorMax = new Vector2(1f, 0f);
+        nameRect.pivot = new Vector2(0.5f, 0f);
+        nameRect.sizeDelta = new Vector2(-2f * HeaderTitleMargin, 220f);
+        nameRect.anchoredPosition = new Vector2(0f, 40f);
+        nameText.alignment = TextAlignmentOptions.BottomLeft;
+        nameText.color = Color.white;
+        nameText.fontStyle = FontStyles.Bold;
+        nameText.enableAutoSizing = true;
+        nameText.fontSizeMax = HeaderTitleMaxSize;
+        nameText.fontSizeMin = 40f;
+
+        // Soft shadow of the banner onto the page below it
+        Image edge = UiKit.NewImage("HeroShadow", canvas, UiKit.FadeDownSprite(), new Color(0f, 0f, 0f, 0.2f));
+        edge.raycastTarget = false;
+        edge.rectTransform.SetSiblingIndex(banner.GetSiblingIndex() + 1);
+        edge.rectTransform.anchorMin = new Vector2(0f, 1f);
+        edge.rectTransform.anchorMax = new Vector2(1f, 1f);
+        edge.rectTransform.pivot = new Vector2(0.5f, 1f);
+        edge.rectTransform.sizeDelta = new Vector2(0f, 40f);
+        edge.rectTransform.anchoredPosition = new Vector2(0f, -height);
+
+        placeImage.enabled = false;
+        header.gameObject.SetActive(false); // old small picture + name container is replaced by the banner
     }
 
     void PopulateTasks()
@@ -226,6 +313,55 @@ public class PlaceStartManager : MonoBehaviour
             CreateTaskItem(taskKey, initialCompletedState, isFirstTask, isLastTask, (val) => {
                 SetTaskCompletedState(taskKey, val);
             });
+        }
+
+        StartCoroutine(BuildTrails());
+    }
+
+    // ---- Boar tracks between the steps: appear (one by one) once the step before them is completed ----
+
+    private readonly List<BoarTrail> trails = new List<BoarTrail>();
+
+    // trails[i] connects task i and task i + 1 and belongs to task i
+    private IEnumerator BuildTrails()
+    {
+        yield return null; // wait for the layout so the circles have their real positions
+        if (contentContainer == null) yield break;
+        LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)contentContainer);
+
+        // the old black line (LineRenderer) is replaced by the tracks
+        ConnectWavyPath oldPath = FindFirstObjectByType<ConnectWavyPath>();
+        if (oldPath != null)
+        {
+            LineRenderer oldLine = oldPath.GetComponent<LineRenderer>();
+            if (oldLine != null) oldLine.enabled = false;
+            oldPath.enabled = false;
+        }
+
+        foreach (BoarTrail old in trails) if (old != null) Destroy(old.gameObject);
+        trails.Clear();
+
+        for (int i = 0; i < instantiatedTaskObjects.Count - 1; i++)
+        {
+            BoarTrail trail = BoarTrail.Create(contentContainer, (RectTransform)instantiatedTaskObjects[i].transform,
+                (RectTransform)instantiatedTaskObjects[i + 1].transform);
+            if (trail == null) yield break; // picture missing (warning already logged)
+
+            trail.transform.SetAsFirstSibling(); // behind the circles
+            trails.Add(trail);
+        }
+
+        RefreshTrails(false); // already completed steps: tracks are simply there
+    }
+
+    // Shows the trail after every completed step (animated for a step that was just completed)
+    private void RefreshTrails(bool animate)
+    {
+        for (int i = 0; i < trails.Count && i < activeTaskKeys.Count; i++)
+        {
+            if (trails[i] == null) continue;
+            if (GetTaskCompletedState(activeTaskKeys[i])) trails[i].Show(animate);
+            else trails[i].Hide();
         }
     }
 
@@ -306,10 +442,15 @@ public class PlaceStartManager : MonoBehaviour
         // Apply standard extra spacing uniformly across all tasks.
         SetAutoCustomSpacing(taskObj, DefaultExtraSpacing);
 
+        // Soft shadow under the circle (after the spacing: the shadow object is inserted right before the circle,
+        // the spacer stays directly behind the circle)
+        UiKit.AddShadowBehind(taskObj, ((RectTransform)taskObj.transform).sizeDelta.x * 0.5f, true);
+
         // Instantiate MapsLinkPrefab as a child of the taskPrefab if it's the "arrive" task
         if (taskKey == "arrive" && mapsLinkPrefab != null)
         {
             GameObject mapsLinkObj = Instantiate(mapsLinkPrefab, taskObj.transform);
+            UiKit.AddShadowBehind(mapsLinkObj, Mathf.Max(20f, ((RectTransform)mapsLinkObj.transform).sizeDelta.x * 0.5f));
             Button mapsButton = mapsLinkObj.GetComponent<Button>();
 
             if (mapsButton != null)
@@ -1046,5 +1187,7 @@ public class PlaceStartManager : MonoBehaviour
                 taskImage.color = color;
             }
         }
+
+        RefreshTrails(true); // a step was just completed: let the boar walk to the next one (does nothing while the page is being built)
     }
 }
