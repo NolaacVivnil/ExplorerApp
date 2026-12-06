@@ -297,6 +297,24 @@ public class LocationManager : MonoBehaviour
         return distanceMeters <= thresholdMeters;
     }
 
+    // Distance from the player to a place, for showing "350 m" on the place cards. false = position not known yet.
+    public bool TryGetDistanceMeters(double lat, double lon, out double meters)
+    {
+        meters = 0;
+        if (!isLocationInitialized)
+        {
+#if UNITY_EDITOR
+            latitude = 22.3098162653237;   // same test position as in IsPlaceNearby
+            longitude = 114.25834919609395;
+#else
+            return false;
+#endif
+        }
+
+        meters = CalculateDistanceInMeters(latitude, longitude, lat, lon);
+        return true;
+    }
+
     private double CalculateDistanceInMeters(double lat1, double lon1, double lat2, double lon2)
     {
         var earthRadiusMeters = 6371e3; // Radius of Earth in meters
