@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
@@ -17,7 +17,7 @@ public class AreaPopulator : MonoBehaviour
     // Home zigzag (multiples of the node width). Constants on purpose: public fields get frozen in the scene by Unity,
     // so a changed default in the code would be ignored.
     private const float homeNodeScale = 1.15f;      // size of the circles on Home (1 = prefab size)
-    private const float leftColumnDrop = 70f;      // how far the left column is moved down (in canvas units)
+    private const float leftColumnDrop = 110f;      // how far the left column is moved down (in canvas units)
     private const float zigzagSideOffset = 0.55f;   // distance of each column from the center line
     private const float zigzagRowSpacing = 0.55f;    // vertical distance between two neighbours
 
@@ -72,6 +72,9 @@ public class AreaPopulator : MonoBehaviour
             categoriesList = new List<string>(uniqueCategories);
         }
 
+        // Same order on every page: the Home order (categories that do not exist here are simply left out)
+        categoriesList = categoriesList.OrderBy(c => { int idx = HomeOrder.IndexOf(c); return idx < 0 ? HomeOrder.Count : idx; }).ToList();
+
         int totalCategories = categoriesList.Count;
 
         if (totalCategories == 0) return;
@@ -97,11 +100,9 @@ public class AreaPopulator : MonoBehaviour
             float x = Mathf.Cos(angle) * calculatedRadius;
             float y = Mathf.Sin(angle) * calculatedRadius;
 
-            if (DataManager.Instance.selectedArea == -1)
+            // Home AND the region pages: tilted "W" (zigzag), left / right / left ... from top to bottom
             {
-                // Home: tilted "W" (zigzag), left / right / left ... from top to bottom
-                int row = HomeOrder.IndexOf(category);
-                if (row < 0) row = HomeOrder.Count + i; // unknown categories simply continue the zigzag
+                int row = i; // the list is already in the Home order
                 float size = nodeWidth * homeNodeScale;
                 x = (row % 2 == 0 ? -1f : 1f) * size * zigzagSideOffset;
                 y = ((totalCategories - 1) / 2f - row) * size * zigzagRowSpacing;
@@ -111,8 +112,7 @@ public class AreaPopulator : MonoBehaviour
             GameObject catNode = Instantiate(categoryNodePrefab, categoriesContainer);
             catNode.GetComponent<RectTransform>().anchoredPosition = new Vector2(x, y);
 
-            // Home screen only (selectedArea == -1): thin white outline around the category circles
-            if (DataManager.Instance.selectedArea == -1)
+            // Home and region pages: thin white outline, same size and shadow for the category circles
             {
                 CategoryNodesPopulator.AddWhiteBorder(catNode);
                 catNode.transform.localScale = Vector3.one * homeNodeScale;
@@ -121,7 +121,7 @@ public class AreaPopulator : MonoBehaviour
             
             TMP_Text catText = catNode.GetComponentInChildren<TMP_Text>();
             if (catText != null) catText.text = category;
-            if (catText != null && DataManager.Instance.selectedArea == -1 && i == 0) BuildHomeQuestion(catText.font);
+            if (catText != null && i == 0) BuildHomeQuestion(catText.font, QuestionText(DataManager.Instance.selectedArea));
 
             Button btn = catNode.GetComponent<Button>();
             if (btn != null)
@@ -164,7 +164,7 @@ public class AreaPopulator : MonoBehaviour
 
     // Question at the top of the Home screen: "Where to next," on the left, "explorer?" on the next line, both left-aligned
     private const float QuestionFontSize = 58f;
-    private const float QuestionTopMargin = 70f;     // distance from the top edge
+    private const float QuestionTopMargin = 100f;    // distance from the top edge
     private const float QuestionSideMargin = 50f;    // distance from the left edge
     private const float QuestionBubbleWidth = 590f;
     private const float QuestionBubbleHeight = 215f;
@@ -173,13 +173,37 @@ public class AreaPopulator : MonoBehaviour
     private const float QuestionTailHeight = 30f;    // height of the tail
     private const float QuestionCornerRadius = 48f;  // corner radius of the rounded sprite (see UiSprites.Rounded)
 
-    private void BuildHomeQuestion(TMP_FontAsset font)
+    // Text of the bubble: Home asks where to go next, a region page names its region
+    private static string QuestionText(int area)
+    {
+        switch (area)
+        {
+            case 1: return "What's next\non Hong Kong Island?";
+            case 2: return "What's next\nin Sai Kung?";
+            case 3: return "What's next\nin Kowloon?";
+            default: return "Where to next,\nexplorer?";
+        }
+    }
+
+    private void BuildHomeQuestion(TMP_FontAsset font, string text)
     {
         // White speech bubble: rounded rectangle + a small tilted square as the tail, so both are one white shape
         GameObject go = new GameObject("HomeQuestion", typeof(RectTransform), typeof(Image));
         go.layer = categoriesContainer.gameObject.layer;
         RectTransform rect = go.GetComponent<RectTransform>();
-        rect.SetParent(categoriesContainer, false);
+
+        // On Home the container fills the screen. On the region pages it is a 3000 x 3000 area behind the map circles,
+        // so its top-left corner lies far outside the screen: there the bubble belongs to the canvas itself.
+        Transform bubbleParent = categoriesContainer;
+        Canvas canvas = categoriesContainer.GetComponentInParent<Canvas>();
+        if (DataManager.Instance.selectedArea != -1 && canvas != null) bubbleParent = canvas.rootCanvas.transform;
+        rect.SetParent(bubbleParent, false);
+        if (bubbleParent != categoriesContainer)
+        {
+            Transform branch = categoriesContainer; // the child of the canvas that holds the circles: the bubble goes right above it
+            while (branch.parent != null && branch.parent != bubbleParent) branch = branch.parent;
+            rect.SetSiblingIndex(branch.GetSiblingIndex() + 1);
+        }
         rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
         rect.pivot = new Vector2(0f, 1f);
         rect.anchoredPosition = new Vector2(QuestionSideMargin, -QuestionTopMargin);
@@ -232,12 +256,16 @@ public class AreaPopulator : MonoBehaviour
 
         TextMeshProUGUI label = textGo.AddComponent<TextMeshProUGUI>();
         if (font != null) label.font = font;
-        label.text = "Where to next,\nexplorer?";
+        label.text = text;
         label.fontSize = QuestionFontSize;
         label.fontStyle = FontStyles.Bold;
         label.color = new Color32(0x14, 0x11, 0x0F, 255);
         label.alignment = TextAlignmentOptions.MidlineLeft;
         label.raycastTarget = false;
+
+        // a longer text ("on Hong Kong Island?") makes the bubble wider instead of wrapping
+        float wanted = label.GetPreferredValues(text, 10000f, 0f).x + 2f * QuestionPadding;
+        rect.sizeDelta = new Vector2(Mathf.Clamp(wanted, QuestionBubbleWidth, 1080f - 2f * QuestionSideMargin), QuestionBubbleHeight);
     }
 
     void OnCategoryClicked(string category)
