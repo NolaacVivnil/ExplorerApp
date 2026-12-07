@@ -649,7 +649,7 @@ public class AlbumPopulator : MonoBehaviour
             }
         }
         if (emptyHint == null) return;
-
+        /*
         emptyHint.text = "No photos yet.\nGo explore!";
         emptyHint.fontStyle = FontStyles.Normal;   // no italic, no caps
         emptyHint.enableAutoSizing = false;
@@ -661,7 +661,7 @@ public class AlbumPopulator : MonoBehaviour
         RectTransform rect = emptyHint.rectTransform;
         rect.SetParent(scrollViewPhotos.transform, false);
         UiKit.Stretch(rect, 0f, 0f, 0f, 0f);
-        rect.localScale = Vector3.one;
+        rect.localScale = Vector3.one;*/
     }
 
     // Photo tile = the same white card as a stamp tile (2 columns, soft shadow), the photo fills a frame on top, the date below

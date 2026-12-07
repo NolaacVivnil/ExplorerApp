@@ -248,9 +248,16 @@ public class PopUpManager : MonoBehaviour
 
         if (isPhoto)
         {
-            // The share button is switched off for now (TriggerAndroidShare is still there: to bring it back, SetActive(true) + onClick)
             Transform shareButtonTransform = PopUp.transform.Find("ShareButton");
-            if (shareButtonTransform != null) shareButtonTransform.gameObject.SetActive(false);
+            if (shareButtonTransform != null)
+            {
+                shareButtonTransform.gameObject.SetActive(true);
+                Button shareButton = shareButtonTransform.GetComponent<Button>();
+                if (shareButton != null)
+                {
+                    shareButton.onClick.AddListener(() => TriggerAndroidShare(request.photoPath));
+                }
+            }
         }
 
         GameObject content = Instantiate(contentPrefab, PopUp.transform, false);
@@ -311,7 +318,7 @@ public class PopUpManager : MonoBehaviour
         else
         {
             // Photo viewer keeps its own animation.
-            yield return StartCoroutine(AnimateStampSequence(content.transform, clickTransform));
+            yield return StartCoroutine(AnimateStampSequence(content.transform, null));
         }
 
         while (PopUp != null)
