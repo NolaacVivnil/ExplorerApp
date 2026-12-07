@@ -865,24 +865,22 @@
           "completed": false,
           "questions": [
             {
-              "question": "Look at the base of the Red Bird statue. What surrounds the paved podium that the sculpture stands on?",
+              "question": "Question1",
               "answers": [
-                "A ring of tall trees",
-                "A pool of flowing water",
-                "A circular stone bench",
-                "A row of flagpoles"
-              ],
-              "correctIndex": 1
+                "Answer1",
+                "Answer2",
+                "Answer3",
+                "Answer4"
+              ]
             },
             {
-              "question": "Look closely at the carved mural on the podium. What kind of scenes or figures are depicted on it?",
+              "question": "Question2",
               "answers": [
-                "Abstract geometric patterns only",
-                "Portraits of university founders",
-                "Scenes related to Chinese science and technology",
-                "Maps of the campus and Clear Water Bay"
-              ],
-              "correctIndex": 2
+                "Answer1",
+                "Answer2",
+                "Answer3",
+                "Answer4"
+              ]
             }
           ]
         },
@@ -917,22 +915,24 @@
           "completed": false,
           "questions": [
             {
-              "question": "Question1",
+              "question": "Look at the base of the Red Bird statue. What surrounds the paved podium that the sculpture stands on?",
               "answers": [
-                "Answer1",
-                "Answer2",
-                "Answer3",
-                "Answer4"
-              ]
+                "A ring of tall trees",
+                "A pool of flowing water",
+                "A circular stone bench",
+                "A row of flagpoles"
+              ],
+              "correctIndex": 1
             },
             {
-              "question": "Question2",
+              "question": "Look closely at the carved mural on the podium. What kind of scenes or figures are depicted on it?",
               "answers": [
-                "Answer1",
-                "Answer2",
-                "Answer3",
-                "Answer4"
-              ]
+                "Abstract geometric patterns only",
+                "Portraits of university founders",
+                "Scenes related to Chinese science and technology",
+                "Maps of the campus and Clear Water Bay"
+              ],
+              "correctIndex": 2
             }
           ]
         },
