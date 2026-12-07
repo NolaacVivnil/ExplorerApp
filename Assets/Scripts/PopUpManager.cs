@@ -1139,6 +1139,24 @@ public class PopUpManager : MonoBehaviour
         activePhotoSubmitButton.onClick.AddListener(SubmitPhoto);
         backButton.onClick.AddListener(() => CompletePhotoFlow(false));
         rotateButton.onClick.AddListener(RotatePhoto180);
+
+        bool stampExist = false;
+        foreach (var stamp in DataManager.Instance.inventory.stamps)
+        {
+            if (stamp.amount > 0)
+            {
+                stampExist = true;
+                break;
+            }
+        }
+        if (TutorialManager.Instance != null && !stampExist)
+        {
+            TutorialManager.Instance.Tutorial("photo-ok");
+        } 
+        else if (TutorialManager.Instance != null && stampExist)
+        {
+            TutorialManager.Instance.Tutorial("photo+stamp");
+        }
     }
 
     // Shrinks Photo to the largest rectangle of the given aspect inside its designed area, to avoid stretching.
@@ -1212,6 +1230,10 @@ public class PopUpManager : MonoBehaviour
                     background.color = SelectedStampColor;
                     selectedStamp = choice;
                     RemovePlacedStamp();
+                    if (TutorialManager.Instance != null)
+                    {
+                        TutorialManager.Instance.Tutorial("put-stamp");
+                    }
                 });
             }
         }
@@ -1506,6 +1528,10 @@ public class PopUpManager : MonoBehaviour
         // Lifting the finger early lets the stamp finish rolling on by itself.
         if (wasRolling && activeStampRoll != null && activeRollApply != null)
             StartCoroutine(AutoRollStamp(activeStampRoll, activeRollProgress, activeRollApply, () => false));
+
+        if (TutorialManager.Instance != null) {
+            TutorialManager.Instance.Tutorial("photo-ok-2");
+        }
     }
     // Rotates the photo and any placed stamp as one composition.
     private void RotatePhoto180()

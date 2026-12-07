@@ -411,7 +411,7 @@ public class PlaceStartManager : MonoBehaviour
         LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)contentContainer);
 
         // the old black line (LineRenderer) is replaced by the tracks
-        ConnectWavyPath oldPath = FindFirstObjectByType<ConnectWavyPath>();
+        ConnectWavyPath oldPath = FindAnyObjectByType<ConnectWavyPath>();
         if (oldPath != null)
         {
             LineRenderer oldLine = oldPath.GetComponent<LineRenderer>();

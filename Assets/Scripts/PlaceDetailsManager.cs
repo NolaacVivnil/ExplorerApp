@@ -53,6 +53,10 @@ public class PlaceDetailsManager : MonoBehaviour
         MoveHeaderOntoPicture(); // after BuildQuestInfo: that one needs name + chips in their old container
         StartCoroutine(SetupContentScroll());
         StartCoroutine(SetupDescription());
+        if (TutorialManager.Instance != null)
+        {
+            TutorialManager.Instance.Tutorial("start");
+        }
     }
 
     // --- Reward + progress under the chips: "what do I get?" and "how far am I?" ---
