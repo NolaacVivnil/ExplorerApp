@@ -105,7 +105,7 @@ public class ProfileManager : MonoBehaviour
         UiKit.AddCardShadow(levelCard.Root.gameObject); // only here, not on the level card of the quest-complete screen
 
         BuildRewardCard();
-        UiKit.AddBackButton(root, "Album"); // last = drawn above everything
+        //UiKit.AddBackButton(root, "Album"); // last = drawn above everything
     }
 
     // Draw order in a Canvas = order of the children: above the scene background, but below the bottom menu.
