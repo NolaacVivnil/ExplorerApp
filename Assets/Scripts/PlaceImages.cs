@@ -15,7 +15,7 @@ public static class PlaceImages
     /// </summary>
     // TEMPORARY: every activity shows the hand-drawn placeholder (the real photos look bad for now).
     // Set to false to use the "image" of each place from places.json again.
-    public static readonly bool AlwaysUsePlaceholder = true; // not const: avoids an "unreachable code" warning
+    public static readonly bool AlwaysUsePlaceholder = false; // not const: avoids an "unreachable code" warning
 
     private static readonly string[] PlaceholderExceptions = { "red-bird-hkust" };
 
