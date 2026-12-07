@@ -297,7 +297,7 @@ public class ShopManager : MonoBehaviour
         RectTransform back = NewRect("BackButton", root);
         back.anchorMin = back.anchorMax = new Vector2(0f, 1f);
         back.pivot = new Vector2(0f, 0f);
-        back.anchoredPosition = new Vector2(50f, -200f);
+        back.anchoredPosition = new Vector2(50f, -(UiKit.TopBarTop + 150f)); // pivot = bottom: top edge flush with the top of the pills
         back.sizeDelta = new Vector2(150f, 150f);
         Image backDisc = back.gameObject.AddComponent<Image>();
         backDisc.sprite = UiSprites.Disc();
@@ -317,7 +317,7 @@ public class ShopManager : MonoBehaviour
         RectTransform currencies = NewRect("Currencies", header);
         currencies.anchorMin = currencies.anchorMax = new Vector2(1f, 0.5f);
         currencies.pivot = new Vector2(1f, 0.5f);
-        currencies.anchoredPosition = new Vector2(-UiKit.TopBarSide, -(UiKit.TopBarTop + CurrencyPillHeight * 0.5f - HeaderHeight * 0.5f)); // top edge flush with the back button
+        currencies.anchoredPosition = new Vector2(-UiKit.TopBarSide, -(UiKit.TopBarCenter - HeaderHeight * 0.5f)); // the pills stay; the back button is flush with their top edge
         currencies.sizeDelta = new Vector2(0f, CurrencyPillHeight);
         HorizontalLayoutGroup row = currencies.gameObject.AddComponent<HorizontalLayoutGroup>();
         row.spacing = 16f;

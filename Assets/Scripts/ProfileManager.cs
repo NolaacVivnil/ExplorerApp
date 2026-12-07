@@ -134,7 +134,7 @@ public class ProfileManager : MonoBehaviour
         RectTransform currencies = UiKit.NewRect("Currencies", header);
         currencies.anchorMin = currencies.anchorMax = new Vector2(1f, 0.5f);
         currencies.pivot = new Vector2(1f, 0.5f);
-        currencies.anchoredPosition = new Vector2(-UiKit.TopBarSide, -(UiKit.TopBarTop + UiKit.CurrencyPillHeight * 0.5f - HeaderHeight * 0.5f)); // top edge flush with the back button
+        currencies.anchoredPosition = new Vector2(-UiKit.TopBarSide, -(UiKit.TopBarCenter - HeaderHeight * 0.5f)); // the pills stay; the back button is flush with their top edge
         currencies.sizeDelta = new Vector2(0f, UiKit.CurrencyPillHeight);
         HorizontalLayoutGroup row = currencies.gameObject.AddComponent<HorizontalLayoutGroup>();
         row.spacing = 16f;

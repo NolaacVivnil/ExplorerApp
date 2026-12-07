@@ -164,16 +164,16 @@ RectTransform:
   m_GameObject: {fileID: 2593898247710570144}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1.12361, y: 1.12361, z: 1.12361}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1103787846714355121}
   m_Father: {fileID: 2891696269015977752}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0.158}
-  m_AnchorMax: {x: 1, y: 0.238}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: -318.81262, y: -21.333374}
+  m_AnchorMin: {x: 0, y: 0.198}
+  m_AnchorMax: {x: 1, y: 0.198}
+  m_AnchoredPosition: {x: 0, y: -75}
+  m_SizeDelta: {x: -200.00003, y: 130}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &3383672640945403358
 CanvasRenderer:
@@ -196,7 +196,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.37647063, g: 0.54509807, b: 0.14901961, a: 1}
+  m_Color: {r: 0.015686275, g: 0.54509807, b: 0.65882355, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -336,7 +336,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: SHARE
+  m_text: Share
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 0188b98db33057448b30fab800c506bb, type: 2}
   m_sharedMaterial: {fileID: 7552787802055915004, guid: 0188b98db33057448b30fab800c506bb, type: 2}
@@ -363,8 +363,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 100
-  m_fontSizeBase: 100
+  m_fontSize: 52
+  m_fontSizeBase: 52
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18

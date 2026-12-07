@@ -35,7 +35,8 @@ public static class UiKit
     // and this far from the side edge
     public const float TopBarCenter = 125f;
     public const float TopBarSide = 50f;
-    public const float TopBarTop = TopBarCenter - RoundButtonSize * 0.5f; // top edge of the round buttons = top edge of the pills (50)
+    public const float TopBarTop = TopBarCenter - CurrencyPillHeight * 0.5f; // top edge of the gold / gem pills (83): the back buttons start here too
+    public const float BackButtonCenter = TopBarTop + RoundButtonSize * 0.5f; // centre of a back button whose top edge is flush with the pills
 
     // Loads a scene the same way as the bottom menu (resets the selection, remembers where we came from)
     public static void GoToScene(string scene)
@@ -88,7 +89,7 @@ public static class UiKit
     public static void AddBackButton(RectTransform parent, string targetScene)
     {
         NewRoundButton("BackButton", parent, false, CardColor, UiSprites.Chevron(), TextColor, 70f,
-            () => GoToScene(targetScene));
+            () => GoToScene(targetScene), BackButtonCenter);
     }
 
     public static RectTransform NewRect(string name, Transform parent)
