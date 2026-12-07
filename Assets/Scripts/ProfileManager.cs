@@ -105,6 +105,7 @@ public class ProfileManager : MonoBehaviour
         UiKit.AddCardShadow(levelCard.Root.gameObject); // only here, not on the level card of the quest-complete screen
 
         BuildRewardCard();
+        UiKit.AddBackButton(root, "Album"); // last = drawn above everything
     }
 
     // Draw order in a Canvas = order of the children: above the scene background, but below the bottom menu.
@@ -127,14 +128,13 @@ public class ProfileManager : MonoBehaviour
         header.sizeDelta = new Vector2(0f, HeaderHeight);
         header.anchoredPosition = Vector2.zero;
 
-        TextMeshProUGUI title = UiKit.NewText(font, "Title", header, "Profile", 84f, UiKit.TextColor, TextAlignmentOptions.Left);
-        UiKit.Stretch(title.rectTransform, 50f, 0f, 520f, 0f); // 50 from the left edge, same as the cards
+        // no "Profile" heading any more: the round back button (top left) is added at the end of the build
 
         // Same two white pills as in the shop
         RectTransform currencies = UiKit.NewRect("Currencies", header);
         currencies.anchorMin = currencies.anchorMax = new Vector2(1f, 0.5f);
         currencies.pivot = new Vector2(1f, 0.5f);
-        currencies.anchoredPosition = new Vector2(-40f, 0f);
+        currencies.anchoredPosition = new Vector2(-UiKit.TopBarSide, -(UiKit.TopBarTop + UiKit.CurrencyPillHeight * 0.5f - HeaderHeight * 0.5f)); // top edge flush with the back button
         currencies.sizeDelta = new Vector2(0f, UiKit.CurrencyPillHeight);
         HorizontalLayoutGroup row = currencies.gameObject.AddComponent<HorizontalLayoutGroup>();
         row.spacing = 16f;

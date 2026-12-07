@@ -143,7 +143,7 @@ public class PlaceDetailsManager : MonoBehaviour
             LayoutElement progressSize = progress.gameObject.AddComponent<LayoutElement>();
             progressSize.preferredHeight = 56f;
 
-            TextMeshProUGUI label = UiKit.NewText(font, "Label", progress, "Progress", 36f, UiKit.TextColor, TextAlignmentOptions.MidlineLeft); // Midline: really centred in the row (plain "Left" = top-aligned in TMP)
+            TextMeshProUGUI label = UiKit.NewText(font, "Label", progress, "Progress", 36f, SectionHeadingColor, TextAlignmentOptions.MidlineLeft); // Midline: really centred in the row (plain "Left" = top-aligned in TMP)
             label.fontStyle = FontStyles.Bold;
             label.rectTransform.sizeDelta = new Vector2(0f, 56f);
             label.margin = new Vector4(0f, 0f, 14f, 0f);
@@ -178,7 +178,6 @@ public class PlaceDetailsManager : MonoBehaviour
         image.pixelsPerUnitMultiplier = 48f / PanelRadius;
         image.color = new Color(1f, 1f, 1f, PanelAlpha);
         image.raycastTarget = false;
-        UiKit.AddCardShadow(panel.gameObject); // same soft shadow as the other cards (barely visible through the see-through fill)
         VerticalLayoutGroup layout = panel.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.padding = new RectOffset(30, 30, 36, 36);
         layout.spacing = 44f;
@@ -624,16 +623,71 @@ public class PlaceDetailsManager : MonoBehaviour
         Button toggleButton = toggle.gameObject.AddComponent<Button>();
         toggleButton.targetGraphic = toggle;
 
+        // The text gets an explicit height (3 lines when folded, full height when open). The layout follows this height,
+        // so the card grows/shrinks with the text, and we can animate it: the text unfolds downwards.
+        ContentSizeFitter oldFitter = descriptionText.GetComponent<ContentSizeFitter>();
+        if (oldFitter != null) oldFitter.enabled = false;
+        LayoutElement textSize = descriptionText.GetComponent<LayoutElement>();
+        if (textSize == null) textSize = descriptionText.gameObject.AddComponent<LayoutElement>();
+        textSize.flexibleHeight = 0f;
+
+        float width = descriptionText.rectTransform.rect.width;
+        float fullHeight = descriptionText.GetPreferredValues(descriptionText.text, width, 0f).y;
+        float lineHeight = fullHeight / descriptionText.textInfo.lineCount;
+        float foldedHeight = lineHeight * CollapsedLines;
+
         bool expanded = false;
-        System.Action apply = () =>
+        float current = foldedHeight;
+        Coroutine running = null;
+
+        descriptionText.overflowMode = TextOverflowModes.Ellipsis; // "..." at the end of line 3 while folded
+        descriptionText.maxVisibleLines = CollapsedLines;
+        textSize.preferredHeight = current;
+        toggle.text = "Show more";
+
+        toggleButton.onClick.AddListener(() =>
         {
-            descriptionText.overflowMode = expanded ? TextOverflowModes.Overflow : TextOverflowModes.Ellipsis;
-            descriptionText.maxVisibleLines = expanded ? 99999 : CollapsedLines;
+            expanded = !expanded;
             toggle.text = expanded ? "Show less" : "Show more";
-            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)parent);
-        };
-        toggleButton.onClick.AddListener(() => { expanded = !expanded; apply(); });
-        apply();
+            if (running != null) StopCoroutine(running);
+            running = StartCoroutine(AnimateDescription());
+        });
+
+        IEnumerator AnimateDescription()
+        {
+            if (expanded) // show all lines first, then grow
+            {
+                descriptionText.overflowMode = TextOverflowModes.Overflow;
+                descriptionText.maxVisibleLines = 99999;
+            }
+
+            float from = current;
+            float to = expanded ? fullHeight : foldedHeight;
+            const float duration = 0.25f;
+            for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / duration);
+                current = Mathf.Lerp(from, to, k);
+                textSize.preferredHeight = current;
+                RebuildAround();
+                yield return null;
+            }
+            current = to;
+            textSize.preferredHeight = current;
+            RebuildAround();
+
+            if (!expanded) // folded again: "..." back at the end of line 3
+            {
+                descriptionText.overflowMode = TextOverflowModes.Ellipsis;
+                descriptionText.maxVisibleLines = CollapsedLines;
+            }
+            running = null;
+        }
+
+        void RebuildAround()
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(contentContainer != null ? contentContainer : (RectTransform)parent);
+        }
     }
 
     // White pill with shadow, like the gold/gem chips in the shop
@@ -759,9 +813,9 @@ public class PlaceDetailsManager : MonoBehaviour
                 btnText.color = UiKit.CardColor;
             }
 
-            // Main action = brand red (same as the buy button in the shop)
+            // Route start = the typical app green (the finished state below is the softer "done" green)
             if (btnBackgroundImage != null) btnBackgroundImage.enabled = false;
-            if (btnImage != null) btnImage.color = UiKit.RedColor;
+            if (btnImage != null) btnImage.color = UiKit.GreenColor;
 
             // Completed: still tappable (view the route), so a calm light green "done" state instead of red
             if (currentPlace.completed) {

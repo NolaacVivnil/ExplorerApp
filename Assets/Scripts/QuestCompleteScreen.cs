@@ -245,7 +245,7 @@ public class QuestCompleteScreen : MonoBehaviour
         RectTransform card = UiKit.NewRect("RewardCard", parent);
         Image cardImage = card.gameObject.AddComponent<Image>();
         UiKit.MakeRounded(cardImage);
-        cardImage.color = UiKit.RewardCardColor;
+        cardImage.color = new Color(0.35f, 0.33f, 0.30f, 0.12f); // same soft grey as the reward card on the profile tab
         cardImage.raycastTarget = false;
         UiKit.PlaceTop(card, LevelCardTop + extraHeight * 0.3f + LevelCardHeight + RewardGapBelowCard, RewardCardHeight, SideMargin);
 
@@ -357,7 +357,7 @@ public class QuestCompleteScreen : MonoBehaviour
         RectTransform bar = UiKit.NewRect("Currencies", root);
         bar.anchorMin = bar.anchorMax = new Vector2(1f, 1f);
         bar.pivot = new Vector2(1f, 1f);
-        bar.anchoredPosition = new Vector2(-40f, -CurrencyBarTop);
+        bar.anchoredPosition = new Vector2(-UiKit.TopBarSide, -UiKit.TopBarTop); // same top edge as on the other pages
         bar.sizeDelta = new Vector2(0f, UiKit.CurrencyPillHeight);
         HorizontalLayoutGroup row = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
         row.spacing = 16f;

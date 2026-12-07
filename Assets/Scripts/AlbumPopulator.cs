@@ -166,8 +166,11 @@ public class AlbumPopulator : MonoBehaviour
     private static readonly Color TabBarColor = new Color32(0xFF, 0xFC, 0xF9, 0xFF);
     private static readonly Color TabInactiveTextColor = new Color32(0x14, 0x11, 0x0F, 0xB3);
 
-    private const float TabBarMinY = 0.82f;      // vertical position (share of the screen height)
-    private const float TabBarMaxY = 0.895f;
+    // The whole top part (tab bar + the lists below) sits this much lower than in the scene, so the round profile button
+    // (centre 125 + this from the top) has room above the tab bar
+    private const float TopDrop = 40f;
+    private const float TabBarMinY = 0.82f - TopDrop / 1920f;      // vertical position (share of the screen height)
+    private const float TabBarMaxY = 0.895f - TopDrop / 1920f;
     private const float TabBarSideMargin = 50f / 1080f; // 50 from each side on the 1080 wide canvas (= SideMargin of the grids, = shop)
     private const float TabInset = 8f;           // space between the white pill and the red pill
     private const float TabLabelSize = 46f;
@@ -221,37 +224,17 @@ public class AlbumPopulator : MonoBehaviour
         photosLabel = StyleTabLabel(buttonPhotos);
         stampsLabel = StyleTabLabel(buttonStamps);
 
-        BuildTitle(parent, photosLabel != null ? photosLabel.font : null);
+        // no "Album" heading any more; the profile button sits at the top right instead
+        UiKit.AddProfileButton(parent, UiKit.TopBarCenter + TopDrop);
+
+        // the two lists start lower by the same amount (otherwise the tab bar would overlap the first row)
+        foreach (GameObject list in new[] { scrollViewPhotos, scrollViewStamps })
+        {
+            RectTransform listRect = list != null ? list.transform as RectTransform : null;
+            if (listRect != null) listRect.anchorMax = new Vector2(listRect.anchorMax.x, listRect.anchorMax.y - TopDrop / 1920f);
+        }
 
         tabsBuilt = true;
-    }
-
-    // "Album" heading, same look as "Shop" and "Profile": 84 big, dark, left-aligned, 50 from the left edge, header 150 high
-    private const float TitleSize = 84f;
-    private const float TitleLeftMargin = 50f;
-    private const float TitleHeaderHeight = 150f;
-
-    private static void BuildTitle(RectTransform parent, TMP_FontAsset font)
-    {
-        GameObject go = new GameObject("Title", typeof(RectTransform));
-        go.layer = parent.gameObject.layer;
-        RectTransform rect = go.GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = new Vector2(1f, 1f);
-        rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = new Vector2(0f, TitleHeaderHeight);
-        rect.offsetMin = new Vector2(TitleLeftMargin, rect.offsetMin.y);
-        rect.offsetMax = new Vector2(-TitleLeftMargin, rect.offsetMax.y);
-
-        TextMeshProUGUI label = go.AddComponent<TextMeshProUGUI>();
-        if (font != null) label.font = font;
-        label.text = "Album";
-        label.fontSize = TitleSize; // normal weight, like the "Shop" and "Profile" titles
-        label.color = new Color32(0x14, 0x11, 0x0F, 0xFF);
-        label.alignment = TextAlignmentOptions.Left;
-        label.raycastTarget = false;
     }
 
     private static void PlaceTabButton(Button button, float left)
@@ -379,6 +362,8 @@ public class AlbumPopulator : MonoBehaviour
                 }
             }
         }
+
+        if (emptyStampsHint != null) emptyStampsHint.gameObject.SetActive(!hasStamps); // the hint only shows while there are no stamps
 
         if (hasStamps && !stampsPopulated)
         {
@@ -636,32 +621,43 @@ public class AlbumPopulator : MonoBehaviour
     private const float EmptyHintSize = 46f;
     private TMP_Text emptyHint;
 
+    private TMP_Text emptyStampsHint;
+
     private void StyleEmptyHint()
     {
-        if (scrollViewPhotos == null) return;
+        emptyHint = StyleHint(scrollViewPhotos, "NO PHOTOS", "No photos yet.\nGo explore!");
+        emptyStampsHint = StyleHint(scrollViewStamps, "COMPLETE", "Complete tasks\nand collect stamps!");
+    }
 
-        foreach (TMP_Text candidate in scrollViewPhotos.GetComponentsInChildren<TMP_Text>(true))
+    // Finds the hint text of a scroll view (by the start of its old text) and gives it the same calm look on both tabs
+    private static TMP_Text StyleHint(GameObject scrollView, string oldTextStart, string newText)
+    {
+        if (scrollView == null) return null;
+
+        TMP_Text hint = null;
+        foreach (TMP_Text candidate in scrollView.GetComponentsInChildren<TMP_Text>(true))
         {
-            if (candidate.text.StartsWith("NO PHOTOS", StringComparison.OrdinalIgnoreCase))
+            if (candidate.text.StartsWith(oldTextStart, StringComparison.OrdinalIgnoreCase))
             {
-                emptyHint = candidate;
+                hint = candidate;
                 break;
             }
         }
-        if (emptyHint == null) return;
+        if (hint == null) return null;
 
-        emptyHint.text = "No photos yet.\nGo explore!";
-        emptyHint.fontStyle = FontStyles.Normal;   // no italic, no caps
-        emptyHint.enableAutoSizing = false;
-        emptyHint.fontSize = EmptyHintSize;
-        emptyHint.alignment = TextAlignmentOptions.Center; // horizontally and vertically in the middle
-        emptyHint.raycastTarget = false;
+        hint.text = newText;
+        hint.fontStyle = FontStyles.Normal;   // no italic, no caps
+        hint.enableAutoSizing = false;
+        hint.fontSize = EmptyHintSize;
+        hint.alignment = TextAlignmentOptions.Center; // horizontally and vertically in the middle
+        hint.raycastTarget = false;
 
-        // Fills the whole photo area, so "middle" really is the middle of it (and it is not part of the photo grid)
-        RectTransform rect = emptyHint.rectTransform;
-        rect.SetParent(scrollViewPhotos.transform, false);
+        // Fills the whole area, so "middle" really is the middle of it (and it is not part of the grid)
+        RectTransform rect = hint.rectTransform;
+        rect.SetParent(scrollView.transform, false);
         UiKit.Stretch(rect, 0f, 0f, 0f, 0f);
         rect.localScale = Vector3.one;
+        return hint;
     }
 
     // Photo tile = the same white card as a stamp tile (2 columns, soft shadow), the photo fills a frame on top, the date below

@@ -28,6 +28,69 @@ public static class UiKit
         return color;
     }
 
+    // ---- Floating round buttons at the top (150 px, 50 from the edge, 200 from the top, strong shadow) ----
+    public static readonly Color ProfileButtonColor = new Color32(0x04, 0x8B, 0xA8, 0xFF);
+    public const float RoundButtonSize = 150f;
+    // Top bar line shared by all pages: the round buttons and the gold / gem pills have their centre this far from the top
+    // and this far from the side edge
+    public const float TopBarCenter = 125f;
+    public const float TopBarSide = 50f;
+    public const float TopBarTop = TopBarCenter - RoundButtonSize * 0.5f; // top edge of the round buttons = top edge of the pills (50)
+
+    // Loads a scene the same way as the bottom menu (resets the selection, remembers where we came from)
+    public static void GoToScene(string scene)
+    {
+        if (DataManager.Instance == null) return;
+        DataManager.Instance.selectedArea = -1;
+        DataManager.Instance.selectedCategory = "";
+        DataManager.Instance.selectedPlaceId = "";
+        DataManager.Instance.lastScene = DataManager.Instance.currentScene;
+        DataManager.Instance.currentScene = scene;
+        UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
+    }
+
+    private static Button NewRoundButton(string name, RectTransform parent, bool right, Color discColor, Sprite icon, Color iconColor, float iconSize, System.Action onClick, float centerFromTop = TopBarCenter)
+    {
+        RectTransform rect = NewRect(name, parent);
+        rect.anchorMin = rect.anchorMax = new Vector2(right ? 1f : 0f, 1f);
+        rect.pivot = new Vector2(right ? 1f : 0f, 0.5f);
+        rect.anchoredPosition = new Vector2(right ? -50f : 50f, -centerFromTop); // 125 = same spot as the back buttons elsewhere
+        rect.sizeDelta = new Vector2(RoundButtonSize, RoundButtonSize);
+
+        Image disc = rect.gameObject.AddComponent<Image>();
+        disc.sprite = UiSprites.Disc();
+        disc.color = discColor;
+        SoftShadow.Add(disc.gameObject, false, PlaceDetailsManager.BackButtonShadow);
+
+        Button button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = disc;
+        button.transition = Selectable.Transition.None;
+        button.onClick.AddListener(() => onClick());
+
+        Image iconImage = NewImage("Icon", rect, icon, iconColor);
+        iconImage.preserveAspect = true;
+        iconImage.raycastTarget = false;
+        iconImage.rectTransform.anchorMin = iconImage.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        iconImage.rectTransform.sizeDelta = new Vector2(iconSize, iconSize);
+        rect.SetAsLastSibling(); // above everything else on the page, so it can be tapped
+        return button;
+    }
+
+    // Blue round profile button at the top right: opens the profile page
+    // centerFromTop: distance of the button's centre from the top edge (default = same height as the back buttons)
+    public static void AddProfileButton(RectTransform parent, float centerFromTop = TopBarCenter)
+    {
+        NewRoundButton("ProfileButton", parent, true, ProfileButtonColor, LoadSprite("Icons/menu-profile-1"), Color.white, 80f,
+            () => GoToScene("Profile"), centerFromTop);
+    }
+
+    // White round back button at the top left, goes to the given scene
+    public static void AddBackButton(RectTransform parent, string targetScene)
+    {
+        NewRoundButton("BackButton", parent, false, CardColor, UiSprites.Chevron(), TextColor, 70f,
+            () => GoToScene(targetScene));
+    }
+
     public static RectTransform NewRect(string name, Transform parent)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));

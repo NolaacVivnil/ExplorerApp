@@ -164,7 +164,7 @@ public class AreaPopulator : MonoBehaviour
 
     // Question at the top of the Home screen: "Where to next," on the left, "explorer?" on the next line, both left-aligned
     private const float QuestionFontSize = 58f;
-    private const float QuestionTopMargin = 100f;    // distance from the top edge
+    private const float QuestionTopMargin = 120f;    // distance from the top edge
     private const float QuestionSideMargin = 50f;    // distance from the left edge
     private const float QuestionBubbleWidth = 590f;
     private const float QuestionBubbleHeight = 215f;
@@ -187,6 +187,8 @@ public class AreaPopulator : MonoBehaviour
 
     private void BuildHomeQuestion(TMP_FontAsset font, string text)
     {
+        UiKit.AddProfileButton((RectTransform)categoriesContainer, QuestionTopMargin + UiKit.RoundButtonSize * 0.5f); // top edge = top edge of the bubble // round profile button top right, like on the album page
+
         // White speech bubble: rounded rectangle + a small tilted square as the tail, so both are one white shape
         GameObject go = new GameObject("HomeQuestion", typeof(RectTransform), typeof(Image));
         go.layer = categoriesContainer.gameObject.layer;

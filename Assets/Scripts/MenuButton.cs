@@ -34,6 +34,17 @@ public class MenuButton : MonoBehaviour
         {
             if (mapping.button == null) continue;
 
+            // The profile is no longer a tab: it is reached through the round button on the album page.
+            // Hide the whole slot (the direct child of the bar's layout group), so the other four share the width.
+            if (mapping.targetScene == "Profile")
+            {
+                Transform slot = mapping.button.transform;
+                while (slot.parent != null && slot.parent.GetComponent<LayoutGroup>() == null)
+                    slot = slot.parent;
+                slot.gameObject.SetActive(false);
+                continue;
+            }
+
             // 1. Highlight the button if its target scene matches the current scene
             Image buttonImage = mapping.button.GetComponent<Image>();
             if (buttonImage != null && 

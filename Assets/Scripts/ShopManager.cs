@@ -60,7 +60,7 @@ public class ShopManager : MonoBehaviour
     private const float LightStartDelay = 0.25f;    // seconds after the chest opens until the light starts
     private const float LightBurstDuration = 0.95f; // how long the light needs to fade in and settle
     private const float BuyIconSize = 64f;          // coin / gem icon inside the buy button
-    private const float HeaderHeight = 150f;      // height of the header (title + balances)
+    private const float HeaderHeight = 190f;      // height of the header (title + balances)
     private const float ChestBoughtLift = 90f;  // how far the chest moves up (towards the middle) after buying
     private const float CongratsHeight = 190f;  // height of the two-line "Congrats!" text at the top
     private const float MinButtonsMargin = 20f; // the reward buttons never get closer than this to the bottom bar
@@ -289,6 +289,7 @@ public class ShopManager : MonoBehaviour
 
         titleText = NewText("Title", header, "Shop", 84f, TextColor, TextAlignmentOptions.Left);
         Stretch(titleText.rectTransform, TitleLeftMargin, 0f, 400f, 0f);
+        titleText.gameObject.SetActive(false); // no page headings any more
 
         // Back button: floating round button at the top left, exactly like on the quest overview page
         // (150 px, 50 from the left, 50 from the top, with a stronger shadow). Only visible in the detail view of a
@@ -316,7 +317,7 @@ public class ShopManager : MonoBehaviour
         RectTransform currencies = NewRect("Currencies", header);
         currencies.anchorMin = currencies.anchorMax = new Vector2(1f, 0.5f);
         currencies.pivot = new Vector2(1f, 0.5f);
-        currencies.anchoredPosition = new Vector2(-40f, 0f);
+        currencies.anchoredPosition = new Vector2(-UiKit.TopBarSide, -(UiKit.TopBarTop + CurrencyPillHeight * 0.5f - HeaderHeight * 0.5f)); // top edge flush with the back button
         currencies.sizeDelta = new Vector2(0f, CurrencyPillHeight);
         HorizontalLayoutGroup row = currencies.gameObject.AddComponent<HorizontalLayoutGroup>();
         row.spacing = 16f;
@@ -562,7 +563,6 @@ public class ShopManager : MonoBehaviour
     {
         detailView.SetActive(false);
         gridView.SetActive(true);
-        titleText.gameObject.SetActive(true); // the "Shop" title belongs to the shop page only
         SetBackButtonVisible(false); // it lives outside the detail view, so the detail view cannot hide it by itself
         currentChest = null;
         RefreshGold();
@@ -579,8 +579,6 @@ public class ShopManager : MonoBehaviour
     {
         currentChest = chest;
         pressCount = 0;
-        titleText.gameObject.SetActive(false); // no "Shop" title on the chest page
-
         gridView.SetActive(false);
         detailView.SetActive(true);
 
